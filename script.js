@@ -18,10 +18,6 @@ const DEFAULT_CONFIG = {
   pickup: "Sabtu, 10.00 - 15.00",
   poOpen: true,
   contactPhone: "081234567890",
-  admin: {
-    username: "admin",
-    password: "admin123"
-  },
   bankAccounts: [
     { bank: "BCA", number: "0561928374", holder: "NomNom Official" },
     { bank: "Mandiri", number: "1610009876543", holder: "NomNom Official" }
@@ -31,7 +27,15 @@ const DEFAULT_CONFIG = {
 let CONFIG = { ...DEFAULT_CONFIG };
 try {
   const savedCfg = localStorage.getItem("nomnom_config");
-  if(savedCfg) CONFIG = { ...DEFAULT_CONFIG, ...JSON.parse(savedCfg) };
+  if(savedCfg){
+    const parsedCfg = JSON.parse(savedCfg);
+    if(parsedCfg && typeof parsedCfg === "object" && !Array.isArray(parsedCfg)){
+      const hadLegacyAdminConfig = Object.prototype.hasOwnProperty.call(parsedCfg, "admin");
+      if(hadLegacyAdminConfig) delete parsedCfg.admin;
+      CONFIG = { ...DEFAULT_CONFIG, ...parsedCfg };
+      if(hadLegacyAdminConfig) localStorage.setItem("nomnom_config", JSON.stringify(parsedCfg));
+    }
+  }
 } catch(e){}
 
 const saveConfig = () => {
@@ -233,7 +237,7 @@ function update(){
     btnOrder.textContent = "Pilih Menu Terlebih Dahulu";
   } else {
     btnOrder.disabled = false;
-    btnOrder.textContent = `Pesan & Bayar Sekarang • ${rp(total)}`;
+    btnOrder.textContent = `Kirim Pesanan • ${rp(total)}`;
   }
 
   const antarEl = document.querySelector('input[name="cara"]:checked');
@@ -297,6 +301,7 @@ $("form").addEventListener("submit", async e => {
   const all = getAllCatalog();
   const items = all.filter(p => cart[p.id]);
   const total = items.reduce((s, p) => s + p.price * cart[p.id], 0);
+  if(inOrder) return;
   if(!items.length || total <= 0){
     alert("Keranjang kamu masih kosong. Silakan pilih menu terlebih dahulu!");
     return;
@@ -312,54 +317,43 @@ $("form").addEventListener("submit", async e => {
   const pengirimNama = $("pengirimNama") ? $("pengirimNama").value.trim() : "";
   const cat = $("cat").value.trim();
 
-  const todayStr = new Date().toISOString().slice(2,10).replace(/-/g,"");
-  const randNum = Math.floor(100 + Math.random() * 900);
-  const orderId = `NOM-${todayStr}-${randNum}`;
-
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-  const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-
-  const initialStatus = (bayar === "tunai") ? "dimasak" : "menunggu_bayar";
-
-  const orderData = {
-    id: orderId,
-    dateTime: `${dateStr}, ${timeStr}`,
-    nama: nama,
-    telp: telp,
-    cara: cara,
-    alamat: alamat,
-    jadwal: [fmtDate(tgl), jam].filter(s => s && s !== "-").join(" - ") || "Segera diproses",
-    bayar: bayar,
-    pengirimNama: pengirimNama || "-",
-    cat: cat || "-",
-    status: initialStatus,
-    items: items.map(p => ({
-      id: p.id,
-      name: p.name,
-      price: p.price,
-      qty: cart[p.id],
-      subtotal: p.price * cart[p.id]
-    })),
-    total: total
+  const orderPayload = {
+    nama,
+    telp,
+    cara,
+    alamat,
+    jadwal: [fmtDate(tgl), jam].filter(s => s && s !== "-").join(" - "),
+    bayar,
+    pengirimNama,
+    cat,
+    displayedTotal: total,
+    items: items.map(p => ({ id: p.id, qty: cart[p.id] }))
   };
 
-  // 1. Simpan ke Database MySQL via PHP API
+  inOrder = true;
+  $("btnOrder").disabled = true;
+  $("btnOrder").textContent = "Mengirim pesanan...";
+  let orderData;
   try {
     const res = await fetch(API_URL.pesanan, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(orderData)
+      body: JSON.stringify(orderPayload)
     });
     const json = await res.json();
-    if(json.success){
-      showToast("Pesanan berhasil disimpan ke database!");
+    if(!res.ok || !json.success || !json.data || !json.data.id || !Array.isArray(json.data.items)){
+      showToast(json.message || "Pesanan belum berhasil dikirim. Coba lagi.");
+      return;
     }
+    orderData = json.data;
   } catch(err){
-    // Fallback: Tersimpan lokal jika server PHP belum aktif
+    showToast("Tidak dapat menghubungi server. Pesanan belum dikirim; coba lagi.");
+    return;
+  } finally {
+    inOrder = false;
+    update();
   }
 
-  // 2. Simpan lokal di browser
   ALL_ORDERS.unshift(orderData);
   saveAllOrdersLocal();
 
@@ -390,13 +384,16 @@ async function renderReceipt(o){
 
   // Coba ambil data status terbaru dari MySQL database via PHP
   let status = o.status || "menunggu_bayar";
+  let statusRefreshed = false;
   try {
-    const res = await fetch(`${API_URL.pesanan}?id=${encodeURIComponent(o.id)}`);
+    const phone = o.telp || o.telepon || "";
+    const res = await fetch(`${API_URL.pesanan}?id=${encodeURIComponent(o.id)}&telp=${encodeURIComponent(phone)}`);
     if(res.ok){
       const json = await res.json();
       if(json.success && json.data){
         status = json.data.status;
         o.status = status;
+        statusRefreshed = true;
       }
     }
   } catch(e){
@@ -423,32 +420,7 @@ async function renderReceipt(o){
     bayarBadge = `<span class="receipt-badge pending">Menunggu Pembayaran</span>`;
   }
 
-  if(o.bayar === "qris"){
-    payDetailHtml = `
-      <div class="receipt-paybox">
-        <span class="receipt-section-title">Instruksi Pembayaran QRIS</span>
-        <div class="qris-box">
-          <svg class="qris-svg" viewBox="0 0 100 100" role="img" aria-label="QRIS Mockup">
-            <rect x="0" y="0" width="100" height="100" fill="white"/>
-            <rect x="8" y="8" width="24" height="24" fill="#173b2c" rx="3"/><rect x="12" y="12" width="16" height="16" fill="#fff" rx="2"/><rect x="15" y="15" width="10" height="10" fill="#173b2c" rx="1"/>
-            <rect x="68" y="8" width="24" height="24" fill="#173b2c" rx="3"/><rect x="72" y="12" width="16" height="16" fill="#fff" rx="2"/><rect x="75" y="15" width="10" height="10" fill="#173b2c" rx="1"/>
-            <rect x="8" y="68" width="24" height="24" fill="#173b2c" rx="3"/><rect x="12" y="72" width="16" height="16" fill="#fff" rx="2"/><rect x="15" y="75" width="10" height="10" fill="#173b2c" rx="1"/>
-            <rect x="36" y="10" width="6" height="6" fill="#173b2c"/><rect x="46" y="10" width="6" height="6" fill="#173b2c"/><rect x="56" y="10" width="6" height="6" fill="#173b2c"/>
-            <rect x="36" y="20" width="6" height="6" fill="#173b2c"/><rect x="50" y="20" width="12" height="6" fill="#173b2c"/>
-            <rect x="10" y="36" width="6" height="6" fill="#173b2c"/><rect x="22" y="36" width="6" height="6" fill="#173b2c"/>
-            <rect x="35" y="35" width="30" height="30" fill="#d92d20" rx="4"/>
-            <text x="50" y="53" font-size="9" font-weight="800" fill="#ffffff" text-anchor="middle" font-family="sans-serif">QRIS</text>
-            <rect x="70" y="36" width="6" height="6" fill="#173b2c"/><rect x="82" y="36" width="6" height="6" fill="#173b2c"/>
-            <rect x="10" y="48" width="12" height="6" fill="#173b2c"/><rect x="78" y="48" width="12" height="6" fill="#173b2c"/>
-            <rect x="36" y="70" width="12" height="6" fill="#173b2c"/><rect x="52" y="70" width="6" height="6" fill="#173b2c"/>
-            <rect x="66" y="70" width="8" height="6" fill="#173b2c"/><rect x="40" y="82" width="6" height="6" fill="#173b2c"/>
-            <rect x="52" y="82" width="18" height="6" fill="#173b2c"/><rect x="78" y="80" width="12" height="8" fill="#173b2c"/>
-          </svg>
-          <p>Scan kode QRIS di atas via GoPay, OVO, Dana, ShopeePay, atau BCA QRIS dengan nominal pas <b>${rp(o.total)}</b>.</p>
-          ${status === "menunggu_bayar" ? `<button type="button" class="btn" style="font-size:.85rem;padding:.4rem 1rem" onclick="customerConfirmPay('${o.id}', this)">Saya Sudah Bayar via QRIS</button>` : ""}
-        </div>
-      </div>`;
-  } else if(o.bayar === "transfer"){
+  if(o.bayar === "transfer"){
     const accounts = CONFIG.bankAccounts.map(b => `
       <div class="pay-detail-row">
         <span><b>${b.bank}</b>: <code>${b.number}</code> (${b.holder})</span>
@@ -461,13 +433,19 @@ async function renderReceipt(o){
         ${accounts}
         ${o.pengirimNama && o.pengirimNama !== "-" ? `<small style="color:var(--muted)">Pengirim: <b>${o.pengirimNama}</b></small>` : ""}
         <small style="color:var(--muted)">Silakan transfer tepat sebesar <b>${rp(o.total)}</b>.</small>
-        ${status === "menunggu_bayar" ? `<button type="button" class="btn" style="font-size:.85rem;padding:.4rem 1rem;margin-top:.4rem" onclick="customerConfirmPay('${o.id}', this)">Saya Sudah Transfer</button>` : ""}
+        <small style="color:var(--muted)">Status pembayaran diperbarui setelah diverifikasi oleh admin.</small>
       </div>`;
-  } else {
+  } else if(o.bayar === "tunai"){
     payDetailHtml = `
       <div class="receipt-paybox">
         <span class="receipt-section-title">Metode Bayar Tunai (COD)</span>
         <p style="margin:0;font-size:.88rem">Silakan siapkan uang tunai sebesar <b>${rp(o.total)}</b> saat pengambilan di outlet atau saat kurir tiba.</p>
+      </div>`;
+  } else {
+    payDetailHtml = `
+      <div class="receipt-paybox">
+        <span class="receipt-section-title">Metode pembayaran tidak tersedia</span>
+        <p style="margin:0;font-size:.88rem">Hubungi toko untuk memastikan instruksi pembayaran pesanan ini.</p>
       </div>`;
   }
 
@@ -512,6 +490,7 @@ async function renderReceipt(o){
 
     <div>${payDetailHtml}</div>
   `;
+  return statusRefreshed;
 }
 
 function updateTrackingBar(status){
@@ -550,35 +529,12 @@ function updateTrackingBar(status){
 }
 
 // Tombol perbarui status di struk pelanggan
-$("btnRefreshTracking").addEventListener("click", () => {
+$("btnRefreshTracking").addEventListener("click", async () => {
   if(!currentReceiptOrderId) return;
   const o = ALL_ORDERS.find(item => item.id === currentReceiptOrderId) || { id: currentReceiptOrderId };
-  renderReceipt(o);
-  showToast("Status pesanan diperbarui dari database!");
+  const refreshed = await renderReceipt(o);
+  showToast(refreshed ? "Status pesanan diperbarui." : "Status belum dapat diperbarui. Coba lagi.");
 });
-
-// Konfirmasi bayar langsung dari pelanggan
-window.customerConfirmPay = async (orderId, btn) => {
-  btn.textContent = "Menyimpan ke database...";
-  btn.disabled = true;
-
-  try {
-    await fetch(`${API_URL.pesanan}?action=update_status`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order_id: orderId, status: 'terverifikasi' })
-    });
-  } catch(e){}
-
-  const o = ALL_ORDERS.find(it => it.id === orderId);
-  if(o){
-    o.status = "terverifikasi";
-    saveAllOrdersLocal();
-    renderReceipt(o);
-    if(isAdminLoggedIn) renderAdminOrders();
-    showToast("Terima kasih, konfirmasi pembayaran Anda telah tersimpan!");
-  }
-};
 
 window.copyText = (text, btn) => {
   navigator.clipboard.writeText(text).then(()=>{
@@ -677,7 +633,9 @@ $("btnCloseHistoryX").addEventListener("click", () => {
 });
 
 // ====== 7. SISTEM ADMIN (LOGIN & MYSQL AUTH) ======
-let isAdminLoggedIn = sessionStorage.getItem("nomnom_admin_logged") === "true";
+let isAdminLoggedIn = false;
+let adminSetupRequired = false;
+let adminStatusKnown = false;
 
 function updateAdminUI(){
   const banner = $("adminBanner");
@@ -692,31 +650,77 @@ function updateAdminUI(){
   }
 }
 
+function updateAdminLoginMode(){
+  const setupMode = adminSetupRequired;
+  $("loginTitle").textContent = setupMode ? "Buat Akun Admin" : "Login Admin Toko";
+  $("loginSubtitle").textContent = setupMode
+    ? "Masukkan kunci setup server, lalu buat password minimal 12 karakter."
+    : "Masuk untuk mengelola katalog menu dan memproses pesanan masuk.";
+  $("adminPassConfirmGroup").hidden = !setupMode;
+  $("adminSetupKeyGroup").hidden = !setupMode;
+  $("adminPassConfirm").required = setupMode;
+  $("adminSetupKey").required = setupMode;
+  $("adminPass").autocomplete = setupMode ? "new-password" : "current-password";
+  if(setupMode){
+    $("adminPass").minLength = 12;
+    $("adminPass").maxLength = 72;
+    $("adminPassConfirm").maxLength = 72;
+  } else {
+    $("adminPass").removeAttribute("minlength");
+    $("adminPass").removeAttribute("maxlength");
+    $("adminPassConfirm").removeAttribute("maxlength");
+  }
+  $("adminLoginSubmit").textContent = setupMode ? "Buat Akun Admin" : "Masuk Admin";
+}
+
 // Cek sesi admin dari database PHP
-async function checkAdminSessionFromDB(){
+async function checkAdminSessionFromDB(showError){
+  if(showError) $("adminLoginSubmit").disabled = true;
   try {
     const res = await fetch(`${API_URL.auth}?action=check`);
-    if(res.ok){
-      const json = await res.json();
-      if(json.success && json.data && json.data.isLoggedIn){
-        isAdminLoggedIn = true;
-        sessionStorage.setItem("nomnom_admin_logged", "true");
-        updateAdminUI();
+    const json = await res.json();
+    if(!res.ok || !json.success || !json.data || typeof json.data.hasAdmin !== "boolean"){
+      throw new Error("Status admin tidak tersedia.");
+    }
+
+    adminSetupRequired = !json.data.hasAdmin;
+    adminStatusKnown = true;
+    isAdminLoggedIn = Boolean(json.data.isLoggedIn);
+    updateAdminLoginMode();
+    updateAdminUI();
+    if(showError){
+      $("loginError").hidden = true;
+      $("adminLoginSubmit").disabled = false;
+      if(isAdminLoggedIn){
+        closeAdminLoginModal();
+        openAdminDashboard();
       }
     }
-  } catch(e){}
+  } catch(err){
+    if(showError){
+      $("loginError").textContent = "Tidak dapat memeriksa status server. Coba lagi.";
+      $("loginError").hidden = false;
+    }
+  }
 }
 
 function openAdminLoginModal(){
   $("adminUser").value = "";
   $("adminPass").value = "";
+  $("adminPassConfirm").value = "";
+  $("adminSetupKey").value = "";
+  $("loginError").textContent = "Username atau password salah!";
   $("loginError").hidden = true;
   $("adminLoginModal").hidden = false;
   document.body.style.overflow = "hidden";
+  checkAdminSessionFromDB(true);
 }
 
 function closeAdminLoginModal(){
   $("adminLoginModal").hidden = true;
+  $("adminPass").value = "";
+  $("adminPassConfirm").value = "";
+  $("adminSetupKey").value = "";
   document.body.style.overflow = "";
 }
 
@@ -741,45 +745,68 @@ $("btnCancelLogin").addEventListener("click", closeAdminLoginModal);
 $("adminLoginForm").addEventListener("submit", async e => {
   e.preventDefault();
   const u = $("adminUser").value.trim();
-  const p = $("adminPass").value.trim();
+  const p = $("adminPass").value;
+  const setupMode = adminSetupRequired;
+  const loginError = $("loginError");
 
-  let loginSuccess = false;
-
-  // Coba login via backend PHP MySQL
-  try {
-    const res = await fetch(`${API_URL.auth}?action=login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: u, password: p })
-    });
-    const json = await res.json();
-    if(json.success){
-      loginSuccess = true;
-    }
-  } catch(err){
-    // Fallback offline
-    if(u === CONFIG.admin.username && p === CONFIG.admin.password){
-      loginSuccess = true;
-    }
+  if(!adminStatusKnown){
+    loginError.textContent = "Status admin belum dapat dipastikan. Muat ulang halaman dan coba lagi.";
+    loginError.hidden = false;
+    return;
   }
 
-  if(loginSuccess){
+  if(setupMode && p !== $("adminPassConfirm").value){
+    loginError.textContent = "Konfirmasi password tidak cocok.";
+    loginError.hidden = false;
+    return;
+  }
+
+  try {
+    const res = await fetch(`${API_URL.auth}?action=${setupMode ? "setup" : "login"}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: u,
+        password: p,
+        confirm_password: $("adminPassConfirm").value,
+        setup_key: $("adminSetupKey").value
+      })
+    });
+    const json = await res.json();
+    if(!res.ok || !json.success){
+      if(setupMode && res.status === 409) await checkAdminSessionFromDB(false);
+      loginError.textContent = json.message || "Login admin gagal.";
+      loginError.hidden = false;
+      return;
+    }
+
     isAdminLoggedIn = true;
-    sessionStorage.setItem("nomnom_admin_logged", "true");
+    adminSetupRequired = false;
+    adminStatusKnown = true;
     closeAdminLoginModal();
     updateAdminUI();
     openAdminDashboard();
-    showToast("Login Admin Berhasil!");
-  } else {
-    $("loginError").hidden = false;
+    showToast(setupMode ? "Akun admin berhasil dibuat!" : "Login Admin Berhasil!");
+  } catch(err){
+    loginError.textContent = "Tidak dapat menghubungi server. Coba lagi.";
+    loginError.hidden = false;
   }
 });
 
 // Logout Admin
 $("btnAdminLogout").addEventListener("click", async () => {
-  try { await fetch(`${API_URL.auth}?action=logout`); } catch(e){}
+  try {
+    const res = await fetch(`${API_URL.auth}?action=logout`, { method: 'POST' });
+    const json = await res.json();
+    if(!res.ok || !json.success){
+      showToast(json.message || "Gagal mengakhiri sesi admin.");
+      return;
+    }
+  } catch(err){
+    showToast("Tidak dapat menghubungi server untuk logout.");
+    return;
+  }
   isAdminLoggedIn = false;
-  sessionStorage.removeItem("nomnom_admin_logged");
   updateAdminUI();
   closeAdminDashboard();
   showToast("Anda telah keluar dari mode admin.");
@@ -944,12 +971,20 @@ function renderAdminOrders(){
 // Update status pesanan ke Database MySQL & Local
 window.adminSetStatus = async (orderId, newStatus) => {
   try {
-    await fetch(`${API_URL.pesanan}?action=update_status`, {
+    const res = await fetch(`${API_URL.pesanan}?action=update_status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ order_id: orderId, status: newStatus })
     });
-  } catch(e){}
+    const json = await res.json();
+    if(!res.ok || !json.success){
+      showToast(json.message || "Status pesanan gagal diperbarui.");
+      return;
+    }
+  } catch(e){
+    showToast("Tidak dapat menghubungi server untuk memperbarui status.");
+    return;
+  }
 
   const o = ALL_ORDERS.find(it => it.id === orderId);
   if(o){
@@ -1180,23 +1215,31 @@ $("storeSettingsForm").addEventListener("submit", async e => {
     });
   } catch(e){}
 
-  const newPass = $("cfgNewPass").value.trim();
+  const newPass = $("cfgNewPass").value;
+  let passwordMessage = "";
   if(newPass){
     try {
-      await fetch(`${API_URL.auth}?action=change_password`, {
+      const res = await fetch(`${API_URL.auth}?action=change_password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ new_password: newPass })
       });
-      CONFIG.admin.password = newPass;
-      showToast("Password admin berhasil diubah di database!");
-    } catch(e){}
+      const json = await res.json();
+      if(!res.ok || !json.success){
+        passwordMessage = json.message || "Gagal mengganti password admin.";
+      } else {
+        $("cfgNewPass").value = "";
+        passwordMessage = "Password admin berhasil diubah.";
+      }
+    } catch(e){
+      passwordMessage = "Tidak dapat menghubungi server untuk mengganti password.";
+    }
   }
 
   saveConfig();
   applyConfigToUI();
   update();
-  showToast("Pengaturan toko berhasil disimpan ke database!");
+  showToast(passwordMessage || "Pengaturan toko berhasil disimpan ke database!");
 });
 
 // ====== 9. TOAST NOTIFICATION ======
@@ -1232,4 +1275,4 @@ updateAdminUI();
 // Sinkronisasi data awal dari database MySQL (jika dijalankan di XAMPP / web server)
 syncCatalogFromDB();
 syncSettingsFromDB();
-checkAdminSessionFromDB();
+checkAdminSessionFromDB(false);

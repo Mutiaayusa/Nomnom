@@ -16,11 +16,6 @@ CREATE TABLE `admin` (
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Akun default admin: username = admin, password = admin123
--- Hash dibuat dengan password_hash('admin123', PASSWORD_BCRYPT)
-INSERT INTO `admin` (`id`, `username`, `password`) VALUES
-(1, 'admin', '$2y$10$wTqJ9iC4VvA6k7U5k2S9uOGKj6tWvG2dM7hX8a3u5yKq5Z3nB0b2.');
-
 -- 2. TABEL KATALOG PRODUK & MENU
 DROP TABLE IF EXISTS `produk`;
 CREATE TABLE `produk` (

@@ -11,9 +11,17 @@ $input = getJsonInput();
 if ($method === 'GET') {
     // Ambil 1 pesanan berdasarkan ID (untuk Struk & Tracking)
     if (!empty($_GET['id'])) {
+        if (!is_string($_GET['id'])) {
+            jsonResponse(false, null, 'ID pesanan tidak valid.', 400);
+        }
         $id = trim($_GET['id']);
-        $stmt = $pdo->prepare('SELECT * FROM `pesanan` WHERE `id` = ? LIMIT 1');
-        $stmt->execute([$id]);
+        $telp = $_GET['telp'] ?? '';
+        if (!is_string($telp) || trim($telp) === '') {
+            jsonResponse(false, null, 'Nomor telepon dan ID pesanan wajib diisi.', 400);
+        }
+
+        $stmt = $pdo->prepare('SELECT * FROM `pesanan` WHERE `id` = ? AND `telepon` = ? LIMIT 1');
+        $stmt->execute([$id, trim($telp)]);
         $order = $stmt->fetch();
 
         if (!$order) {
@@ -30,6 +38,10 @@ if ($method === 'GET') {
 
     // Ambil semua pesanan untuk Dashboard Admin
     if ($action === 'admin_all') {
+        if (empty($_SESSION['admin_logged'])) {
+            jsonResponse(false, null, 'Akses ditolak, silakan login admin.', 403);
+        }
+
         $statusFilter = $_GET['status'] ?? '';
         $sql = 'SELECT * FROM `pesanan`';
         $params = [];
@@ -54,22 +66,6 @@ if ($method === 'GET') {
         jsonResponse(true, $orders);
     }
 
-    // Ambil riwayat pesanan pelanggan berdasarkan no telepon
-    if ($action === 'my_orders' && !empty($_GET['telp'])) {
-        $telp = trim($_GET['telp']);
-        $stmt = $pdo->prepare('SELECT * FROM `pesanan` WHERE `telepon` = ? ORDER BY `created_at` DESC LIMIT 20');
-        $stmt->execute([$telp]);
-        $orders = $stmt->fetchAll();
-
-        foreach ($orders as &$ord) {
-            $stmtItems = $pdo->prepare('SELECT * FROM `detail_pesanan` WHERE `pesanan_id` = ?');
-            $stmtItems->execute([$ord['id']]);
-            $ord['items'] = $stmtItems->fetchAll();
-        }
-
-        jsonResponse(true, $orders);
-    }
-
     jsonResponse(false, null, 'Parameter tidak lengkap', 400);
 }
 
@@ -77,70 +73,173 @@ if ($method === 'GET') {
 // 2. POST: MEMBUAT PESANAN BARU DARI WEB
 // ========================================================
 if ($method === 'POST' && empty($action)) {
-    $id = trim($input['id'] ?? '');
-    $nama = trim($input['nama'] ?? '');
-    $telp = trim($input['telp'] ?? '');
-    $cara = trim($input['cara'] ?? 'Ambil di tempat');
-    $alamat = trim($input['alamat'] ?? '');
-    $jadwal = trim($input['jadwal'] ?? '');
-    $bayar = trim($input['bayar'] ?? 'qris');
-    $pengirimNama = trim($input['pengirimNama'] ?? '');
-    $catatan = trim($input['cat'] ?? '');
-    $items = $input['items'] ?? [];
-    $total = (int)($input['total'] ?? 0);
-    $status = trim($input['status'] ?? (($bayar === 'tunai') ? 'dimasak' : 'menunggu_bayar'));
+    $namaInput = $input['nama'] ?? '';
+    $telpInput = $input['telp'] ?? '';
+    $caraInput = $input['cara'] ?? '';
+    $alamatInput = $input['alamat'] ?? '';
+    $jadwalInput = $input['jadwal'] ?? '';
+    $bayarInput = $input['bayar'] ?? '';
+    $pengirimNamaInput = $input['pengirimNama'] ?? '';
+    $catatanInput = $input['cat'] ?? '';
+    $items = $input['items'] ?? null;
 
-    if (!$id || !$nama || !$telp || empty($items) || $total <= 0) {
+    if (!is_string($namaInput) || !is_string($telpInput) || !is_string($caraInput)
+        || !is_string($alamatInput) || !is_string($jadwalInput) || !is_string($bayarInput)
+        || !is_string($pengirimNamaInput) || !is_string($catatanInput)) {
+        jsonResponse(false, null, 'Data pesanan tidak valid.', 400);
+    }
+
+    $nama = trim($namaInput);
+    $telp = trim($telpInput);
+    $cara = trim($caraInput);
+    $alamat = trim($alamatInput);
+    $jadwal = trim($jadwalInput);
+    $bayar = trim($bayarInput);
+    $pengirimNama = trim($pengirimNamaInput);
+    $catatan = trim($catatanInput);
+    $displayedTotal = filter_var($input['displayedTotal'] ?? null, FILTER_VALIDATE_INT);
+    $phoneDigits = preg_replace('/\D+/', '', $telp);
+
+    if (!$nama || strlen($nama) > 100 || !preg_match('/^[0-9+()\-\s]{8,30}$/', $telp)
+        || strlen($phoneDigits) < 8 || strlen($phoneDigits) > 15
+        || !in_array($cara, ['Ambil di tempat', 'Antar'], true)
+        || ($cara === 'Antar' && !$alamat)
+        || !in_array($bayar, ['transfer', 'tunai'], true)
+        || $displayedTotal === false || $displayedTotal <= 0
+        || !is_array($items) || !$items || count($items) > 50) {
         jsonResponse(false, null, 'Data formulir pesanan tidak lengkap!', 400);
     }
 
-    // Gunakan Transaksi PDO agar tersimpan utuh
+    if ($cara === 'Antar') {
+        jsonResponse(false, null, 'Layanan antar online belum tersedia karena ongkir belum ditetapkan.', 409);
+    }
+
+    $quantities = [];
+    foreach ($items as $item) {
+        if (!is_array($item) || !is_string($item['id'] ?? null)) {
+            jsonResponse(false, null, 'Rincian menu tidak valid.', 400);
+        }
+        $quantity = filter_var($item['qty'] ?? null, FILTER_VALIDATE_INT);
+        if ($quantity === false || $quantity < 1 || $quantity > 99) {
+            jsonResponse(false, null, 'Jumlah menu tidak valid.', 400);
+        }
+        $quantities[$item['id']] = ($quantities[$item['id']] ?? 0) + $quantity;
+        if ($quantities[$item['id']] > 99) {
+            jsonResponse(false, null, 'Jumlah menu maksimal 99 per jenis.', 400);
+        }
+    }
+
     try {
         $pdo->beginTransaction();
+        $poStmt = $pdo->prepare('SELECT `nilai` FROM `pengaturan_toko` WHERE `kunci` = ? LIMIT 1 FOR UPDATE');
+        $poStmt->execute(['po_open']);
+        if ((string)$poStmt->fetchColumn() !== '1') {
+            $pdo->rollBack();
+            jsonResponse(false, null, 'Pemesanan sedang ditutup. Silakan coba lagi nanti.', 409);
+        }
 
-        // 1. Simpan tabel utama pesanan
+        $normalizedItems = [];
+        $total = 0;
+        $productStmt = $pdo->prepare('SELECT `id`, `nama`, `harga`, `stok_habis` FROM `produk` WHERE `id` = ? LIMIT 1 FOR UPDATE');
+
+        foreach ($quantities as $productId => $quantity) {
+            $productStmt->execute([$productId]);
+            $product = $productStmt->fetch();
+            if (!$product || (bool)$product['stok_habis']) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Salah satu menu sudah habis atau tidak tersedia. Perbarui keranjang Anda.', 409);
+            }
+
+            $price = (int)$product['harga'];
+            $subtotal = $price * $quantity;
+            $total += $subtotal;
+            $normalizedItems[] = [
+                'id' => $product['id'],
+                'name' => $product['nama'],
+                'price' => $price,
+                'qty' => $quantity,
+                'subtotal' => $subtotal,
+            ];
+        }
+
+        if ($displayedTotal !== $total) {
+            $pdo->rollBack();
+            jsonResponse(false, null, 'Harga menu berubah. Perbarui halaman dan periksa kembali keranjang Anda.', 409);
+        }
+
+        $id = 'NOM-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(12)));
+        $status = $bayar === 'tunai' ? 'dimasak' : 'menunggu_bayar';
+
         $stmt = $pdo->prepare('INSERT INTO `pesanan` 
             (`id`, `nama_pemesan`, `telepon`, `metode_pengiriman`, `alamat_antar`, `jadwal`, `metode_pembayaran`, `nama_pengirim`, `catatan`, `status`, `total_tagihan`)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        
+
         $stmt->execute([
             $id, $nama, $telp, $cara, $alamat, $jadwal, $bayar, $pengirimNama, $catatan, $status, $total
         ]);
 
-        // 2. Simpan setiap item ke detail_pesanan
         $stmtDetail = $pdo->prepare('INSERT INTO `detail_pesanan` 
             (`pesanan_id`, `produk_id`, `nama_produk`, `harga_satuan`, `jumlah`, `subtotal`) 
             VALUES (?, ?, ?, ?, ?, ?)');
 
-        foreach ($items as $it) {
+        foreach ($normalizedItems as $item) {
             $stmtDetail->execute([
                 $id,
-                $it['id'] ?? null,
-                $it['name'] ?? $it['nama_produk'] ?? 'Item',
-                $it['price'] ?? $it['harga_satuan'] ?? 0,
-                $it['qty'] ?? $it['jumlah'] ?? 1,
-                $it['subtotal'] ?? (($it['price'] ?? 0) * ($it['qty'] ?? 1))
+                $item['id'],
+                $item['name'],
+                $item['price'],
+                $item['qty'],
+                $item['subtotal']
             ]);
         }
 
+        $createdAtStmt = $pdo->prepare('SELECT `created_at` FROM `pesanan` WHERE `id` = ?');
+        $createdAtStmt->execute([$id]);
+        $createdAt = $createdAtStmt->fetchColumn();
         $pdo->commit();
-        jsonResponse(true, ['order_id' => $id], 'Pesanan berhasil disimpan di database!');
-    } catch (Exception $e) {
-        $pdo->rollBack();
-        jsonResponse(false, null, 'Gagal menyimpan pesanan: ' . $e->getMessage(), 500);
+
+        jsonResponse(true, [
+            'id' => $id,
+            'dateTime' => $createdAt,
+            'nama' => $nama,
+            'telp' => $telp,
+            'cara' => $cara,
+            'alamat' => $alamat,
+            'jadwal' => $jadwal ?: 'Segera diproses',
+            'bayar' => $bayar,
+            'pengirimNama' => $pengirimNama,
+            'cat' => $catatan,
+            'status' => $status,
+            'items' => $normalizedItems,
+            'total' => $total,
+        ], 'Pesanan berhasil disimpan di database!');
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('Order creation failed: ' . $e->getMessage());
+        jsonResponse(false, null, 'Pesanan tidak dapat disimpan. Silakan coba lagi.', 500);
     }
 }
 
-// ========================================================
-// 3. POST / ACTION: UPDATE STATUS PESANAN (ADMIN / USER)
-// ========================================================
+// Status pembayaran dan pemrosesan hanya dapat diubah admin.
 if ($method === 'POST' && $action === 'update_status') {
-    $orderId = trim($input['order_id'] ?? '');
-    $newStatus = trim($input['status'] ?? '');
+    if (empty($_SESSION['admin_logged'])) {
+        jsonResponse(false, null, 'Akses ditolak, silakan login admin.', 403);
+    }
+
+    $orderIdInput = $input['order_id'] ?? '';
+    $statusInput = $input['status'] ?? '';
+    if (!is_string($orderIdInput) || !is_string($statusInput)) {
+        jsonResponse(false, null, 'ID pesanan atau status tidak valid!', 400);
+    }
+
+    $orderId = trim($orderIdInput);
+    $newStatus = trim($statusInput);
 
     $allowedStatus = ['menunggu_bayar', 'terverifikasi', 'dimasak', 'siap', 'selesai', 'batal'];
 
-    if (!$orderId || !in_array($newStatus, $allowedStatus)) {
+    if (!$orderId || !in_array($newStatus, $allowedStatus, true)) {
         jsonResponse(false, null, 'ID pesanan atau status tidak valid!', 400);
     }
 

@@ -4,19 +4,26 @@
  * Digunakan oleh seluruh file API NomNom
  */
 
-// Mulai sesi PHP
+// Cookie sesi hanya dikirim melalui HTTPS saat tersedia dan tidak dapat dibaca JavaScript.
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
-// Header respon JSON & CORS
+// API menggunakan URL relatif dan hanya diakses dari origin yang sama.
 header('Content-Type: application/json; charset=UTF-8');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
+    http_response_code(204);
     exit();
 }
 
@@ -33,10 +40,11 @@ try {
         PDO::ATTR_EMULATE_PREPARES   => false,
     ]);
 } catch (PDOException $e) {
+    error_log('Database connection failed: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'message' => 'Gagal terhubung ke database: ' . $e->getMessage()
+        'message' => 'Layanan database sedang tidak tersedia.'
     ]);
     exit();
 }
@@ -59,5 +67,6 @@ function jsonResponse($success, $data = null, $message = '', $statusCode = 200) 
  */
 function getJsonInput() {
     $raw = file_get_contents('php://input');
-    return json_decode($raw, true) ?: [];
+    $input = json_decode($raw, true);
+    return is_array($input) ? $input : [];
 }

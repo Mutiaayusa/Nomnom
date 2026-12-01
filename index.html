@@ -28,7 +28,7 @@
     <a class="logo" href="#atas" aria-label="NomNom, ke atas">Nom<b>Nom</b></a>
     <nav aria-label="Menu halaman">
       <a href="#menu">Menu</a>
-      <a href="#pesan">Pesan & Bayar</a>
+      <a href="#pesan">Pesan</a>
       <a href="#cara">Cara Transaksi</a>
       <a href="#tentang">Tentang</a>
     </nav>
@@ -94,7 +94,7 @@
       <div class="head">
         <span class="eyebrow">Transaksi Online</span>
         <h2>Selesaikan pesanan langsung di web.</h2>
-        <p>Semua proses transaksi diproses otomatis di web. Lengkapi formulir pemesanan untuk mendapatkan invoice dan struk resmi.</p>
+        <p>Kirim pesanan lewat website dan dapatkan nomor pesanan. Pembayaran transfer akan diverifikasi oleh tim NomNom.</p>
       </div>
       <div class="ogrid">
         <!-- Panel Ringkasan -->
@@ -126,13 +126,14 @@
               <label id="lblcara">Metode Pengiriman</label>
               <div class="seg" role="radiogroup" aria-labelledby="lblcara">
                 <label><input type="radio" name="cara" value="Ambil di tempat" checked><span>Ambil di Outlet</span></label>
-                <label><input type="radio" name="cara" value="Antar"><span>Diantar Kurir</span></label>
+                <label><input type="radio" name="cara" value="Antar" disabled><span>Diantar Kurir (ongkir belum ditetapkan)</span></label>
               </div>
             </div>
             <div class="two">
               <div><label for="tgl">Tanggal</label><input id="tgl" type="date"></div>
               <div><label for="jam">Jam</label><input id="jam" type="time"></div>
             </div>
+            <p class="hint">Layanan antar online sementara dinonaktifkan sampai biaya ongkir ditetapkan.</p>
             <div id="alamatBox" hidden>
               <label for="alamat">Alamat Pengantaran Lengkap <span class="req">*</span></label>
               <textarea id="alamat" placeholder="Jalan, nomor rumah, RT/RW, kelurahan/kecamatan, dan patokan"></textarea>
@@ -141,17 +142,7 @@
               <label id="lblbayar">Pilih Metode Pembayaran <span class="req">*</span></label>
               <div class="pay-options" role="radiogroup" aria-labelledby="lblbayar">
                 <label class="pay-item">
-                  <input type="radio" name="bayar" value="qris" checked>
-                  <span class="pay-card">
-                    <span class="pay-title">
-                      <span>QRIS / E-Wallet</span>
-                      <span class="pill" style="font-size:.7rem;padding:.15rem .5rem">Instan</span>
-                    </span>
-                    <small>Scan via GoPay, OVO, Dana, ShopeePay, atau BCA QRIS</small>
-                  </span>
-                </label>
-                <label class="pay-item">
-                  <input type="radio" name="bayar" value="transfer">
+                  <input type="radio" name="bayar" value="transfer" checked>
                   <span class="pay-card">
                     <span class="pay-title">
                       <span>Transfer Bank Langsung</span>
@@ -171,10 +162,10 @@
               </div>
             </div>
 
-            <!-- Box input pengirim (opsional untuk transfer/QRIS) -->
+            <!-- Box input pengirim untuk transfer -->
             <div id="paymentProofBox" class="proof-box">
-              <label for="pengirimNama">Nama Pemilik Rekening Pengirim (Opsional)</label>
-              <input id="pengirimNama" placeholder="Contoh: Budi Santoso (untuk pencocokan data)">
+              <label for="pengirimNama">Nama Pengirim Transfer (Opsional)</label>
+              <input id="pengirimNama" placeholder="Untuk membantu pencocokan pembayaran">
             </div>
 
             <div>
@@ -185,7 +176,7 @@
 
           <div class="actions">
             <button class="btn primary btn-submit" type="submit" id="btnOrder">
-              Pesan & Bayar Sekarang
+              Kirim Pesanan
             </button>
           </div>
         </form>
@@ -203,7 +194,7 @@
     <ol class="steps">
       <li><b>Pilih menu</b><span>Tentukan varian kimbab, kebab, atau sate pusut favoritmu.</span></li>
       <li><b>Isi data pengiriman</b><span>Tentukan jadwal dan metode: ambil sendiri atau diantar kurir.</span></li>
-      <li><b>Bayar langsung di web</b><span>Pilih QRIS instan, transfer bank, atau bayar tunai (COD).</span></li>
+      <li><b>Selesaikan pembayaran</b><span>Ikuti instruksi transfer bank atau bayar tunai saat pesanan diterima.</span></li>
       <li><b>Terima pesanan</b><span>Struk invoice langsung terbit di web dan pesanan disiapkan dapur.</span></li>
     </ol>
   </section>
@@ -221,7 +212,7 @@
       <div>
         <div class="head" style="margin-bottom:.4rem"><span class="eyebrow">Pertanyaan umum</span></div>
         <details><summary>Apa itu pre-order (PO)?</summary><p>Pesanan dikumpulkan sampai batas waktu PO di web, lalu diproduksi segar dan dapat diambil/diantar sesuai jadwal.</p></details>
-        <details><summary>Bagaimana cara transaksinya?</summary><p>Semua transaksi selesai di web. Kamu bisa bayar via QRIS, transfer bank resmi toko, atau bayar tunai saat pesanan diterima.</p></details>
+        <details><summary>Bagaimana cara pembayarannya?</summary><p>Kamu bisa transfer ke rekening toko yang tercantum pada struk atau membayar tunai saat pesanan diterima. Pembayaran transfer akan diverifikasi oleh admin.</p></details>
         <details><summary>Apakah ada struk atau bukti pemesanan?</summary><p>Ya, setelah klik tombol pesan, struk digital resmi akan langsung muncul di web dan bisa dicetak atau disimpan sebagai file PDF.</p></details>
         <details><summary>Bisa pesan antar ke alamat?</summary><p>Bisa! Cukup pilih opsi 'Diantar Kurir' saat mengisi data pemesan di web dan masukkan alamat lengkapmu.</p></details>
         <details><summary>Bisa memesan dalam jumlah banyak?</summary><p>Bisa untuk acara kantor, syukuran, atau kumpul keluarga. Masukkan pesanan lebih awal agar kuota produksi dapur terpenuhi.</p></details>
@@ -251,13 +242,13 @@
       <button class="modal-close-x" type="button" id="btnCloseOrderModalX" aria-label="Tutup">&times;</button>
       <div class="modal-badge-success">✓</div>
       <h2 id="modalTitle">Transaksi Berhasil Diterima!</h2>
-      <p class="modal-subtitle">Pesanan kamu telah masuk ke sistem dapur NomNom dan sedang diproses.</p>
+      <p class="modal-subtitle">Pesanan kamu berhasil dikirim. Simpan nomor pesanan untuk memeriksa statusnya.</p>
     </div>
 
     <!-- Status Tracking Web -->
     <div class="track-bar">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span class="track-bar-title">Status Pesanan Realtime</span>
+        <span class="track-bar-title">Status Pesanan</span>
         <button type="button" class="btn-copy-sm" id="btnRefreshTracking" style="font-size:.72rem">Perbarui Status</button>
       </div>
       <div class="track-steps">
@@ -326,25 +317,29 @@
         🔒
       </div>
       <h2 id="loginTitle">Login Admin Toko</h2>
-      <p class="modal-subtitle">Masuk untuk mengelola katalog menu dan memproses pesanan masuk.</p>
+      <p class="modal-subtitle" id="loginSubtitle">Masuk untuk mengelola katalog menu dan memproses pesanan masuk.</p>
     </div>
 
     <form id="adminLoginForm" style="display:grid;gap:.9rem;margin-top:.4rem">
       <div>
         <label for="adminUser">Username</label>
-        <input id="adminUser" required placeholder="admin">
+        <input id="adminUser" required autocomplete="username">
       </div>
       <div>
         <label for="adminPass">Password</label>
-        <input id="adminPass" type="password" required placeholder="admin123">
+        <input id="adminPass" type="password" required autocomplete="current-password">
       </div>
-      <div id="loginError" style="color:#dc2626;font-size:.85rem;font-weight:600" hidden>Username atau password salah!</div>
-      <div style="background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:.5rem .75rem;font-size:.78rem;color:var(--muted)">
-        Akses bawaan default:<br>
-        Username: <b>admin</b> &bull; Password: <b>admin123</b>
+      <div id="adminSetupKeyGroup" hidden>
+        <label for="adminSetupKey">Kunci Setup Admin</label>
+        <input id="adminSetupKey" type="password" autocomplete="off">
       </div>
+      <div id="adminPassConfirmGroup" hidden>
+        <label for="adminPassConfirm">Konfirmasi Password</label>
+        <input id="adminPassConfirm" type="password" autocomplete="new-password">
+      </div>
+      <div id="loginError" style="color:#dc2626;font-size:.85rem;font-weight:600" role="alert" hidden>Username atau password salah!</div>
       <div style="display:grid;gap:.5rem;margin-top:.4rem">
-        <button class="btn primary" type="submit" style="width:100%">Masuk Admin</button>
+        <button class="btn primary" id="adminLoginSubmit" type="submit" style="width:100%">Masuk Admin</button>
         <button class="btn" type="button" id="btnCancelLogin" style="width:100%">Batal</button>
       </div>
     </form>
@@ -491,7 +486,7 @@
           </div>
           <div style="border-top:1px dashed var(--line);padding-top:.8rem">
             <label for="cfgNewPass">Ganti Password Admin (Opsional)</label>
-            <input id="cfgNewPass" type="password" placeholder="Kosongkan jika tidak ingin mengganti password">
+            <input id="cfgNewPass" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="Minimal 12 karakter; kosongkan jika tidak ingin mengganti">
           </div>
           <div>
             <button class="btn primary" type="submit" style="width:100%">Simpan Pengaturan Toko</button>

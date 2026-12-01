@@ -13,14 +13,18 @@ PANDUAN MENGHUBUNGKAN KE DATABASE MYSQL (XAMPP / LARAGON):
    - Klik tab "Import" di phpMyAdmin.
    - Pilih berkas `database.sql` yang ada di dalam folder nomnom-web.
    - Klik "Go / Kirim".
-   (Database akan otomatis terisi tabel: admin, produk, pesanan, detail_pesanan, dan pengaturan_toko).
+   (Database akan otomatis terisi tabel: admin, produk, pesanan, detail_pesanan, dan pengaturan_toko. Akun admin belum dibuat.)
 6. Buka Website di Browser:
    http://localhost/nomnom-web/
 
-AKSES LOGIN ADMIN (TERSIMPAN DI DATABASE MYSQL):
-- Username Default : admin
-- Password Default : admin123
-(Tersimpan secara aman di tabel `admin` dengan enkripsi password_hash).
+SETUP ADMIN PERTAMA:
+- Di server publik, aktifkan HTTPS sebelum mengirim kunci setup atau password.
+- Buat kunci acak dengan `php -r "echo bin2hex(random_bytes(32));"` lalu atur sebagai `NOMNOM_ADMIN_SETUP_KEY` di konfigurasi environment server (misalnya `SetEnv NOMNOM_ADMIN_SETUP_KEY "kunci-acak-anda"` di konfigurasi Apache). Restart Apache setelah mengaturnya.
+- Klik tombol Admin di website. Jika belum ada akun admin, form akan meminta kunci setup, username, dan password.
+- Gunakan password minimal 12 karakter dan maksimal 72 byte. Akun admin pertama hanya dapat dibuat satu kali.
+- Setelah setup, login menggunakan kredensial yang Anda buat. Password disimpan sebagai hash di database.
+- Hapus `NOMNOM_ADMIN_SETUP_KEY` dari konfigurasi server setelah setup selesai.
+- Untuk instalasi lama yang masih memiliki akun admin, gunakan akun tersebut lalu ganti password melalui menu Pengaturan.
 
 STRUKTUR FILE (SEMUA DI DALAM 1 FOLDER UTAMA):
 - index.html     : Tampilan antarmuka website, form checkout, modal struk, dan dashboard admin
@@ -28,7 +32,7 @@ STRUKTUR FILE (SEMUA DI DALAM 1 FOLDER UTAMA):
 - script.js      : Logika JavaScript yang menghubungkan frontend ke file-file PHP
 - database.sql   : Skrip struktur tabel database dan data awal (impor ke phpMyAdmin)
 - koneksi.php    : File koneksi PDO MySQL & response JSON
-- auth.php       : Login admin, cek sesi, ganti password, & logout
+- auth.php       : Setup admin pertama, login, cek sesi, ganti password, & logout
 - pesanan.php    : Menyimpan pesanan pembeli ke tabel `pesanan` & `detail_pesanan`, serta update status pesanan
 - katalog.php    : Mengambil data menu dari tabel `produk`, tambah/edit menu, toggle status stok, & hapus menu
 - pengaturan.php : Pengaturan buka/tutup PO dan kontak toko
