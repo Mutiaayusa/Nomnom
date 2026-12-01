@@ -639,15 +639,7 @@ let adminStatusKnown = false;
 
 function updateAdminUI(){
   const banner = $("adminBanner");
-  const toggleLabel = $("adminToggleLabel");
-
-  if(isAdminLoggedIn){
-    banner.hidden = false;
-    toggleLabel.textContent = "Admin (Aktif)";
-  } else {
-    banner.hidden = true;
-    toggleLabel.textContent = "Admin";
-  }
+  banner.hidden = !isAdminLoggedIn;
 }
 
 function updateAdminLoginMode(){
@@ -680,7 +672,7 @@ async function checkAdminSessionFromDB(showError){
     const res = await fetch(`${API_URL.auth}?action=check`);
     const json = await res.json();
     if(!res.ok || !json.success || !json.data || typeof json.data.hasAdmin !== "boolean"){
-      throw new Error("Status admin tidak tersedia.");
+      throw new Error(json && json.message ? json.message : "Status admin tidak tersedia.");
     }
 
     adminSetupRequired = !json.data.hasAdmin;
@@ -698,7 +690,10 @@ async function checkAdminSessionFromDB(showError){
     }
   } catch(err){
     if(showError){
-      $("loginError").textContent = "Tidak dapat memeriksa status server. Coba lagi.";
+      const msg = err && err.message && err.message !== "Failed to fetch" && !err.message.includes("JSON")
+        ? err.message
+        : "Tidak dapat memeriksa status server. Coba lagi.";
+      $("loginError").textContent = msg;
       $("loginError").hidden = false;
     }
   }
@@ -723,14 +718,6 @@ function closeAdminLoginModal(){
   $("adminSetupKey").value = "";
   document.body.style.overflow = "";
 }
-
-$("btnAdminToggle").addEventListener("click", () => {
-  if(isAdminLoggedIn){
-    openAdminDashboard();
-  } else {
-    openAdminLoginModal();
-  }
-});
 
 $("linkFooterAdmin").addEventListener("click", (e) => {
   e.preventDefault();

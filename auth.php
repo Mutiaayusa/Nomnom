@@ -21,13 +21,18 @@ if (in_array($action, ['setup', 'login', 'logout', 'change_password'], true)
 
 // 1. CEK STATUS LOGIN
 if ($action === 'check') {
-    $isLogged = !empty($_SESSION['admin_logged']);
-    $hasAdmin = (bool) $pdo->query('SELECT EXISTS(SELECT 1 FROM `admin`)')->fetchColumn();
-    jsonResponse(true, [
-        'isLoggedIn' => $isLogged,
-        'hasAdmin' => $hasAdmin,
-        'username' => $_SESSION['admin_username'] ?? ''
-    ]);
+    try {
+        $isLogged = !empty($_SESSION['admin_logged']);
+        $hasAdmin = (bool) $pdo->query('SELECT EXISTS(SELECT 1 FROM `admin`)')->fetchColumn();
+        jsonResponse(true, [
+            'isLoggedIn' => $isLogged,
+            'hasAdmin' => $hasAdmin,
+            'username' => $_SESSION['admin_username'] ?? ''
+        ]);
+    } catch (PDOException $e) {
+        error_log('Admin status check failed: ' . $e->getMessage());
+        jsonResponse(false, null, 'Tabel database admin belum siap. Pastikan database.sql sudah diimpor.', 500);
+    }
 }
 
 // 2. SETUP ADMIN PERTAMA, HANYA SAAT BELUM ADA AKUN
