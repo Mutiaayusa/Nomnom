@@ -20,7 +20,8 @@ const DEFAULT_CONFIG = {
   poClose: "Jumat, 20.00 WITA",
   pickup: "Sabtu, 10.00 - 15.00",
   poOpen: true,
-  contactPhone: "+62 815-4602-1604"
+  contactPhone: "+62 815-4602-1604",
+  outletAddress: "Kota Mataram (konfirmasi titik ambil via WA toko)"
 };
 
 const ALLOWED_TILES = new Set([
@@ -192,6 +193,9 @@ function applyConfigToUI(){
   $("poClose").textContent = CONFIG.poClose || "-";
   $("poPick").textContent = CONFIG.pickup || "-";
   if($("checkoutPoPick")) $("checkoutPoPick").textContent = CONFIG.pickup || "Sesuai jadwal PO";
+  const outletText = CONFIG.outletAddress || DEFAULT_CONFIG.outletAddress;
+  if($("poOutlet")) $("poOutlet").textContent = outletText;
+  if($("checkoutOutletAddress")) $("checkoutOutletAddress").textContent = outletText;
 
   const waShow = $("waShow");
   const phoneDisplay = CONFIG.contactPhone || "+62 815-4602-1604";
@@ -339,6 +343,9 @@ function update(){
     btnOrder.disabled = false;
     btnOrder.textContent = `Kirim Pesanan • ${rp(total)}`;
   }
+
+  const outletBox = $("outletInfoBox");
+  if(outletBox) outletBox.hidden = isAntar;
 
   const alamatBox = $("alamatBox");
   const alamatInput = $("alamat");
@@ -710,6 +717,7 @@ async function renderReceipt(rawOrder, options = {}){
       <div class="receipt-row"><span class="label">Nama:</span><span class="val">${escapeHtml(o.nama)}</span></div>
       <div class="receipt-row"><span class="label">No. Telp / HP:</span><span class="val">${escapeHtml(o.telp)}</span></div>
       <div class="receipt-row"><span class="label">Pengiriman:</span><span class="val">${escapeHtml(o.cara)}</span></div>
+      ${o.cara === "Ambil di tempat" ? `<div class="receipt-row"><span class="label">Lokasi Outlet:</span><span class="val">${escapeHtml(CONFIG.outletAddress || DEFAULT_CONFIG.outletAddress)}</span></div>` : ""}
       ${o.alamat ? `<div class="receipt-row"><span class="label">Alamat Antar:</span><span class="val">${escapeHtml(o.alamat)}</span></div>` : ""}
       <div class="receipt-row"><span class="label">Jadwal:</span><span class="val">${escapeHtml(o.jadwal)}</span></div>
       ${o.cat && o.cat !== "-" ? `<div class="receipt-row"><span class="label">Catatan:</span><span class="val">${escapeHtml(o.cat)}</span></div>` : ""}
@@ -1196,7 +1204,7 @@ async function fetchAdminOrdersFromDB(){
   } catch(e){}
 }
 
-// Filter status pesanan
+// Filter status, slot, dan pencarian pesanan
 document.querySelectorAll(".admin-filter-btn").forEach(b => {
   b.addEventListener("click", () => {
     document.querySelectorAll(".admin-filter-btn").forEach(btn => btn.classList.remove("active"));
@@ -1206,7 +1214,71 @@ document.querySelectorAll(".admin-filter-btn").forEach(b => {
   });
 });
 
+if($("adminOrderSearch")){
+  $("adminOrderSearch").addEventListener("input", () => renderAdminOrders());
+}
+if($("adminSlotFilter")){
+  $("adminSlotFilter").addEventListener("change", () => renderAdminOrders());
+}
+
+function renderAdminSummary(){
+  const paidStatuses = new Set(["terverifikasi", "dimasak", "siap", "selesai"]);
+  const kitchenStatuses = new Set(["terverifikasi", "dimasak"]);
+
+  let confirmedOmzet = 0;
+  let confirmedOrders = 0;
+  let pendingOmzet = 0;
+  let pendingOrders = 0;
+  const kitchenMap = {};
+
+  ALL_ORDERS.forEach(o => {
+    if(paidStatuses.has(o.status)){
+      confirmedOmzet += Number(o.total) || 0;
+      confirmedOrders += 1;
+    } else if(o.status === "menunggu_bayar"){
+      pendingOmzet += Number(o.total) || 0;
+      pendingOrders += 1;
+    }
+
+    if(kitchenStatuses.has(o.status)){
+      (o.items || []).forEach(it => {
+        const name = it.name || "Menu";
+        kitchenMap[name] = (kitchenMap[name] || 0) + (Number(it.qty) || 0);
+      });
+    }
+  });
+
+  if($("adminOmzetConfirmed")){
+    $("adminOmzetConfirmed").textContent = rp(confirmedOmzet);
+  }
+  if($("adminOmzetSub")){
+    const pendingNote = pendingOrders > 0
+      ? ` &bull; ${pendingOrders} menunggu bayar (${rp(pendingOmzet)})`
+      : "";
+    $("adminOmzetSub").innerHTML = `${confirmedOrders} pesanan terverifikasi/aktif${pendingNote}`;
+  }
+
+  const kitchenBox = $("adminKitchenSummary");
+  if(kitchenBox){
+    const entries = Object.entries(kitchenMap).sort((a, b) => b[1] - a[1]);
+    kitchenBox.innerHTML = entries.length
+      ? entries.map(([name, qty]) => `<span class="kitchen-chip">${escapeHtml(name)}: <b>${qty}x</b></span>`).join("")
+      : `<span class="admin-summary-sub">Belum ada pesanan aktif untuk dimasak.</span>`;
+  }
+}
+
+function matchesSlotFilter(jadwal, slotFilter){
+  if(!slotFilter || slotFilter === "all") return true;
+  const text = String(jadwal || "").toLowerCase();
+  if(slotFilter === "fleksibel"){
+    return !text.includes("pagi") && !text.includes("siang") && !text.includes("sore");
+  }
+  return text.includes(slotFilter.toLowerCase());
+}
+
 function renderAdminOrders(){
+  renderAdminSummary();
+
   const container = $("adminOrdersContainer");
   const countAll = ALL_ORDERS.length;
   const countWait = ALL_ORDERS.filter(o => o.status === "menunggu_bayar").length;
@@ -1225,13 +1297,27 @@ function renderAdminOrders(){
   if($("countCancel")) $("countCancel").textContent = countCancel;
   $("orderCountPill").textContent = countAll;
 
+  const searchQuery = ($("adminOrderSearch")?.value || "").trim().toLowerCase();
+  const slotFilter = $("adminSlotFilter")?.value || "all";
+
   let filtered = ALL_ORDERS;
   if(currentOrderFilter !== "all"){
-    filtered = ALL_ORDERS.filter(o => o.status === currentOrderFilter);
+    filtered = filtered.filter(o => o.status === currentOrderFilter);
+  }
+  if(slotFilter !== "all"){
+    filtered = filtered.filter(o => matchesSlotFilter(o.jadwal, slotFilter));
+  }
+  if(searchQuery){
+    filtered = filtered.filter(o => {
+      const id = String(o.id || "").toLowerCase();
+      const nama = String(o.nama || "").toLowerCase();
+      const telp = String(o.telp || "").toLowerCase();
+      return id.includes(searchQuery) || nama.includes(searchQuery) || telp.includes(searchQuery);
+    });
   }
 
   if(!filtered.length){
-    container.innerHTML = `<p class="empty" style="text-align:center;padding:2rem">Tidak ada pesanan pada kategori ini.</p>`;
+    container.innerHTML = `<p class="empty" style="text-align:center;padding:2rem">Tidak ada pesanan yang cocok dengan filter saat ini.</p>`;
     return;
   }
 
@@ -1488,6 +1574,7 @@ function loadStoreSettingsIntoForm(){
   $("cfgPickup").value = CONFIG.pickup || "";
   $("cfgPhone").value = CONFIG.contactPhone || "";
   $("cfgInstagram").value = CONFIG.instagram || "";
+  if($("cfgOutletAddress")) $("cfgOutletAddress").value = CONFIG.outletAddress || "";
   $("cfgCurrentPass").value = "";
   $("cfgNewPass").value = "";
   $("cfgNewPassConfirm").value = "";
@@ -1505,7 +1592,8 @@ $("storeSettingsForm").addEventListener("submit", async e => {
     poClose: $("cfgPoClose").value.trim(),
     pickup: $("cfgPickup").value.trim(),
     contactPhone: $("cfgPhone").value.trim(),
-    instagram: $("cfgInstagram").value.trim().replace(/^@/, "")
+    instagram: $("cfgInstagram").value.trim().replace(/^@/, ""),
+    outletAddress: $("cfgOutletAddress") ? $("cfgOutletAddress").value.trim() : (CONFIG.outletAddress || "")
   };
 
   try {

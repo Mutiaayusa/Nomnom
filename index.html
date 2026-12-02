@@ -57,8 +57,9 @@
       <span class="pill"><i></i><span id="poStatus">PO sedang dibuka</span></span>
       <h2>Info PO minggu ini</h2>
       <div class="row"><span>PO ditutup</span><b id="poClose">Jumat, 20.00 WITA</b></div>
-      <div class="row"><span>Pengambilan</span><b id="poPick">Sabtu, 10.00 - 15.00</b></div>
+      <div class="row"><span>Ambil / Antar</span><b id="poPick">Sabtu, 10.00 - 15.00</b></div>
       <div class="row"><span>Wilayah</span><b>Mataram dan sekitarnya</b></div>
+      <div class="row"><span>Lokasi Outlet</span><b id="poOutlet">Kota Mataram (konfirmasi titik ambil via WA toko)</b></div>
       <div class="row"><span>Mulai dari</span><b class="rp">Rp10.000</b></div>
     </aside>
   </div>
@@ -70,7 +71,7 @@
       <p>Pilih jumlahnya, lalu selesaikan transaksi di formulir bawah. Bisa campur varian menu dalam satu order.</p>
     </div>
     <div class="grid" id="menuGrid"></div>
-    <p class="note">Harga sudah termasuk kemasan higienis. Pengambilan pesanan dilakukan di outlet (layanan antar kurir sementara belum tersedia).</p>
+    <p class="note">Harga sudah termasuk kemasan higienis. Bisa diambil di outlet atau diantar kurir (+Rp10.000).</p>
   </section>
 
   <section id="paket">
@@ -144,6 +145,10 @@
               </select>
             </div>
             <p class="hint">Layanan antar kurir dikenakan ongkos kirim flat Rp10.000.</p>
+            <div id="outletInfoBox" class="po-schedule-note">
+              <span>Lokasi outlet ambil:</span>
+              <b id="checkoutOutletAddress">Kota Mataram (konfirmasi titik ambil via WA toko)</b>
+            </div>
             <div id="alamatBox" hidden>
               <label for="alamat">Alamat Pengantaran Lengkap <span class="req">*</span></label>
               <textarea id="alamat" placeholder="Jalan, nomor rumah, RT/RW, kelurahan/kecamatan, dan patokan"></textarea>
@@ -402,6 +407,33 @@
     <!-- Tab 1: Pesanan Masuk (Order Process) -->
     <div class="admin-tab-content">
       <div class="admin-tab-pane" id="paneOrders">
+        <!-- Ringkasan Omzet & Rekap Dapur -->
+        <div class="admin-summary-grid">
+          <div class="admin-summary-card">
+            <span class="admin-summary-label">Total Omzet Masuk</span>
+            <div class="admin-summary-value rp" id="adminOmzetConfirmed">Rp0</div>
+            <div class="admin-summary-sub" id="adminOmzetSub">0 pesanan terverifikasi/aktif</div>
+          </div>
+          <div class="admin-summary-card">
+            <span class="admin-summary-label">Rekap Produksi Dapur (Perlu Disiapkan)</span>
+            <div class="kitchen-chips" id="adminKitchenSummary">
+              <span class="admin-summary-sub">Belum ada pesanan aktif untuk dimasak.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pencarian & Filter Slot -->
+        <div class="admin-search-row">
+          <input id="adminOrderSearch" type="search" placeholder="Cari nama pemesan, no. HP, atau ID pesanan...">
+          <select id="adminSlotFilter" aria-label="Filter slot jadwal">
+            <option value="all">Semua Slot Jadwal</option>
+            <option value="Pagi">Slot Pagi (10.00 - 12.00)</option>
+            <option value="Siang">Slot Siang (12.00 - 14.00)</option>
+            <option value="Sore">Slot Sore (14.00 - 15.00)</option>
+            <option value="fleksibel">Fleksibel / Jadwal PO Lain</option>
+          </select>
+        </div>
+
         <!-- Filter Bar -->
         <div class="admin-filter-bar">
           <button class="admin-filter-btn active" data-filter="all">Semua (<span id="countAll">0</span>)</button>
@@ -513,6 +545,10 @@
               <label for="cfgInstagram">Username Instagram</label>
               <input id="cfgInstagram" placeholder="Contoh: nomnom.yummee">
             </div>
+          </div>
+          <div>
+            <label for="cfgOutletAddress">Alamat Outlet (untuk Ambil di Outlet)</label>
+            <input id="cfgOutletAddress" maxlength="200" placeholder="Contoh: Jl. Pejanggik No. 12, Mataram (atau patokan lokasi)">
           </div>
           <div style="border-top:1px dashed var(--line);padding-top:.8rem;display:grid;gap:.75rem">
             <div>

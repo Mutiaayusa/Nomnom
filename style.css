@@ -290,6 +290,19 @@ footer .logo{color:var(--ink)}
 .admin-filter-btn:hover{color:var(--ink);border-color:var(--ink)}
 .admin-filter-btn.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 
+/* Admin Summary & Search */
+.admin-summary-grid{display:grid;grid-template-columns:1fr 1.5fr;gap:.8rem}
+@media(max-width:720px){.admin-summary-grid{grid-template-columns:1fr}}
+.admin-summary-card{background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:.9rem 1rem;display:flex;flex-direction:column;gap:.45rem}
+.admin-summary-label{font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.admin-summary-value{font:800 1.45rem var(--font-display);color:var(--accent);line-height:1.1}
+.admin-summary-sub{font-size:.82rem;color:var(--muted)}
+.kitchen-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.15rem}
+.kitchen-chip{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:.25rem .65rem;font-size:.82rem;font-weight:600;color:var(--ink)}
+.kitchen-chip b{color:var(--accent)}
+.admin-search-row{display:grid;grid-template-columns:1.5fr 1fr;gap:.6rem}
+@media(max-width:600px){.admin-search-row{grid-template-columns:1fr}}
+
 /* Order Cards in Admin */
 .admin-orders-list{display:flex;flex-direction:column;gap:.9rem}
 .admin-order-card{background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:1.1rem;display:flex;flex-direction:column;gap:.75rem}
@@ -327,5 +340,5 @@ footer .logo{color:var(--ink)}
   .modal-card, .modal-card *{visibility:visible}
   .modal-card{position:absolute;left:0;top:0;width:100%;max-width:100%;box-shadow:none;border:none;padding:0;background:#ffffff!important;color:#000000!important}
   .receipt{border:1px solid #ccc;background:#ffffff!important}
-  .modal-actions, .modal-badge-success, .btn-copy-sm, .track-bar{display:none!important}
+  .modal-actions, .modal-badge-success, .btn-copy-sm, .track-bar, .btn-whatsapp, .modal-close-x{display:none!important}
 }
