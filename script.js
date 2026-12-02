@@ -114,7 +114,10 @@ const ART = {
 
 const ART_IMAGES = {
   kimbab: "asset/kimbab.jpeg",
-  kebab: "asset/kebab.jpeg"
+  kebab: "asset/kebab.jpeg",
+  sate: "asset/sate.jpg",
+  duo: "asset/paket combo1.jpg",
+  komplit: "asset/paket combo2.jpg"
 };
 
 const DEFAULT_PRODUCTS = [

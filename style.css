@@ -3,19 +3,19 @@
    ======================================================== */
 
 :root{
-  --bg:#fffaf7;          /* putih kemerahan */
-  --surface:#ffffff;
-  --ink:#2b1715;         /* cokelat tua */
-  --muted:#6d5651;
-  --line:#ecdcd5;
-  --accent:#d92d20;      /* merah sambal */
+  --bg:#FFF8E7;          /* Krem  */
+  --surface:#FFFFFF;
+  --ink:#4A2E1B;         /* cokelat tua */
+  --muted:#8A6B53;
+  --line:#E5D9C5;
+  --accent:#D93025;      /* merah bata */
   --accent-ink:#ffffff;
   --sun:#ffc83d;         /* kuning telur */
   --nori:#173b2c;        /* hijau nori */
   --nori-ink:#f3f7f3;
   --tile-k:#e3efe1; --tile-b:#ffe4cf; --tile-s:#fff1bf; --tile-p:#fde0dc;
-  --font-display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
-  --font-body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-display:"Fredoka",system-ui,sans-serif;
+  --font-body:"Nunito",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1c1211;--surface:#271a18;--ink:#fbeee9;--muted:#c3a8a1;--line:#43302c;
