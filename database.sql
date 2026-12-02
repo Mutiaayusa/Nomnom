@@ -4,9 +4,6 @@
 -- Nama Database: nomnom_db
 -- ========================================================
 
-CREATE DATABASE IF NOT EXISTS `nomnom_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `nomnom_db`;
-
 -- 1. TABEL ADMIN
 DROP TABLE IF EXISTS `admin`;
 CREATE TABLE `admin` (

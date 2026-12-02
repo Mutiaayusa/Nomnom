@@ -28,10 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 // Konfigurasi Database (Utamakan environment variable, fallback ke default XAMPP/Laragon)
-$db_host = getenv('NOMNOM_DB_HOST') ?: 'localhost';
-$db_name = getenv('NOMNOM_DB_NAME') ?: 'nomnom_db';
-$db_user = getenv('NOMNOM_DB_USER') ?: 'root';
-$db_pass = getenv('NOMNOM_DB_PASS');
+$db_host = getenv('NOMNOM_DB_HOST') ?: 'sql110.infinityfree.com';
+$db_name = getenv('NOMNOM_DB_NAME') ?: 'if0_43597211_nomnom_db';
+$db_user = getenv('NOMNOM_DB_USER') ?: 'if0_43597211';
+$db_pass = getenv('NOMNOM_DB_PASS') ?: '3TOTNyoeeJdx';
 if ($db_pass === false) {
     $db_pass = '';
 }
