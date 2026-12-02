@@ -34,6 +34,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 h1,h2,h3,h4{font-family:var(--font-display);line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.01em}
 p{margin:0}
 a{color:inherit}
+[hidden]{display:none!important}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
 .wrap{max-width:1080px;margin-inline:auto}
 .eyebrow{font:700 .78rem/1 var(--font-body);text-transform:uppercase;letter-spacing:.14em;color:var(--accent)}
@@ -120,6 +121,7 @@ section{padding-block:clamp(2.2rem,5vw,3.8rem)}
 .line .step{grid-column:1;justify-self:start;margin-top:.2rem}
 .line .step button{width:2.1rem;height:2.1rem}
 .line .sub{grid-row:1;grid-column:2;font-weight:700;text-align:right}
+.line[hidden]{display:none!important}
 .empty{color:var(--muted);padding:1rem 0}
 .total{display:flex;justify-content:space-between;align-items:baseline;padding-top:.9rem;font:800 1.5rem var(--font-display)}
 .hint{font-size:.88rem;color:var(--muted);margin-top:.3rem}
@@ -190,6 +192,7 @@ footer .logo{color:var(--ink)}
    MODAL STRUK PESANAN DIGITAL (TRANSAKSI NATIVE DI WEB)
    ======================================================== */
 .modal-overlay{position:fixed;inset:0;z-index:100;background:rgba(15,20,17,0.75);backdrop-filter:blur(6px);display:grid;place-items:center;padding:1.2rem;overflow-y:auto}
+#orderModal{z-index:120}
 .modal-overlay[hidden]{display:none!important}
 .modal-card{background:var(--surface);color:var(--ink);border-radius:24px;border:1px solid var(--line);max-width:550px;width:100%;padding:1.6rem;box-shadow:0 24px 48px rgba(0,0,0,0.35);display:flex;flex-direction:column;gap:1.2rem;margin-block:auto;animation:popIn .25s cubic-bezier(0.16,1,0.3,1)}
 @keyframes popIn{from{transform:scale(0.92);opacity:0}to{transform:scale(1);opacity:1}}
@@ -248,6 +251,9 @@ footer .logo{color:var(--ink)}
 
 .modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.3rem}
 @media(max-width:480px){.modal-actions{grid-template-columns:1fr}}
+.btn-whatsapp{width:100%;background:#16a34a;border-color:#16a34a;color:#ffffff}
+.btn-whatsapp:hover{filter:brightness(1.07)}
+.btn-whatsapp[hidden]{display:none!important}
 
 /* Riwayat Pesanan Modal */
 .history-list{display:flex;flex-direction:column;gap:.8rem;max-height:360px;overflow-y:auto;padding-right:.3rem}
@@ -305,11 +311,11 @@ footer .logo{color:var(--ink)}
 .admin-catalog-actions button{flex:1;padding:.35rem .6rem;font-size:.8rem;border-radius:8px}
 
 /* Close button for modals */
-.modal-close-x{position:absolute;top:.3rem;right:.3rem;background:transparent;border:none;font-size:1.6rem;cursor:pointer;color:var(--muted);width:2.2rem;height:2.2rem;display:grid;place-items:center;border-radius:50%}
+.modal-close-x{position:absolute;top:.3rem;right:.3rem;z-index:2;background:transparent;border:none;font-size:1.6rem;cursor:pointer;color:var(--muted);width:2.2rem;height:2.2rem;display:grid;place-items:center;border-radius:50%}
 .modal-close-x:hover{color:var(--ink);background:var(--bg)}
 
 /* Notification Toast */
-.toast-notice{position:fixed;bottom:1.5rem;right:1.5rem;z-index:110;background:var(--ink);color:var(--bg);padding:.75rem 1.3rem;border-radius:12px;font:700 .9rem var(--font-body);box-shadow:0 8px 24px rgba(0,0,0,0.25);animation:popIn .2s}
+.toast-notice{position:fixed;bottom:1.5rem;right:1.5rem;z-index:130;background:var(--ink);color:var(--bg);padding:.75rem 1.3rem;border-radius:12px;font:700 .9rem var(--font-body);box-shadow:0 8px 24px rgba(0,0,0,0.25);animation:popIn .2s}
 
 /* CSS Print: Format struk bersih saat diprint / diexport PDF */
 @media print{

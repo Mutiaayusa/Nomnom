@@ -97,6 +97,10 @@
         <div class="panel" aria-live="polite">
           <h3>Ringkasan Pesanan</h3>
           <div id="lines"></div>
+          <div id="ongkirLine" class="line" hidden>
+            <div><b>Ongkos Kirim</b><br><small>Diantar Kurir (Tarif flat)</small></div>
+            <span class="sub rp" id="ongkirAmount">Rp10.000</span>
+          </div>
           <div class="total"><span>Total Tagihan</span><span class="rp" id="total">Rp0</span></div>
           <p class="hint">Harga sudah termasuk biaya kemasan.</p>
           <div style="margin-top:1.2rem;padding-top:1rem;border-top:1px dashed var(--line)">
@@ -122,14 +126,14 @@
               <label id="lblcara">Metode Pengiriman</label>
               <div class="seg" role="radiogroup" aria-labelledby="lblcara">
                 <label><input type="radio" name="cara" value="Ambil di tempat" checked><span>Ambil di Outlet</span></label>
-                <label><input type="radio" name="cara" value="Antar" disabled><span>Diantar Kurir (ongkir belum ditetapkan)</span></label>
+                <label><input type="radio" name="cara" value="Antar"><span>Diantar Kurir (+Rp10.000)</span></label>
               </div>
             </div>
             <div class="two">
               <div><label for="tgl">Tanggal</label><input id="tgl" type="date"></div>
               <div><label for="jam">Jam</label><input id="jam" type="time"></div>
             </div>
-            <p class="hint">Layanan antar online sementara dinonaktifkan sampai biaya ongkir ditetapkan.</p>
+            <p class="hint">Layanan antar kurir dikenakan ongkos kirim flat Rp10.000.</p>
             <div id="alamatBox" hidden>
               <label for="alamat">Alamat Pengantaran Lengkap <span class="req">*</span></label>
               <textarea id="alamat" placeholder="Jalan, nomor rumah, RT/RW, kelurahan/kecamatan, dan patokan"></textarea>
@@ -161,7 +165,7 @@
                     <span class="pay-title">
                       <span>Bayar Tunai di Tempat</span>
                     </span>
-                    <small>Bayar langsung saat pesanan diambil di outlet NomNom</small>
+                    <small>Bayar langsung saat pesanan diambil di outlet atau tiba di alamatmu</small>
                   </span>
                 </label>
               </div>
@@ -198,7 +202,7 @@
     </div>
     <ol class="steps">
       <li><b>Pilih menu</b><span>Tentukan varian kimbab, kebab, atau sate pusut favoritmu.</span></li>
-      <li><b>Isi data pengambilan</b><span>Tentukan jadwal pengambilan pesanan di outlet NomNom.</span></li>
+      <li><b>Isi data pengiriman</b><span>Tentukan jadwal dan metode: ambil di outlet atau diantar kurir (+Rp10.000).</span></li>
       <li><b>Selesaikan pembayaran</b><span>Ikuti instruksi transfer bank, scan QRIS, atau bayar tunai saat diambil.</span></li>
       <li><b>Terima pesanan</b><span>Struk invoice langsung terbit di web dan pesanan disiapkan dapur.</span></li>
     </ol>
@@ -219,7 +223,7 @@
         <details><summary>Apa itu pre-order (PO)?</summary><p>Pesanan dikumpulkan sampai batas waktu PO di web, lalu diproduksi segar dan dapat diambil/diantar sesuai jadwal.</p></details>
         <details><summary>Bagaimana cara pembayarannya?</summary><p>Kamu bisa transfer ke rekening toko atau scan QRIS yang tercantum pada struk, atau membayar tunai saat pesanan diambil. Pembayaran transfer/QRIS akan diverifikasi oleh admin.</p></details>
         <details><summary>Apakah ada struk atau bukti pemesanan?</summary><p>Ya, setelah klik tombol pesan, struk digital resmi akan langsung muncul di web dan bisa dicetak atau disimpan sebagai file PDF.</p></details>
-        <details><summary>Bisa pesan antar ke alamat?</summary><p>Untuk saat ini layanan antar kurir sementara dinonaktifkan sampai ongkos kirim ditetapkan. Semua pesanan dapat diambil langsung di outlet sesuai jadwal.</p></details>
+        <details><summary>Bisa pesan antar ke alamat?</summary><p>Bisa! Pilih opsi 'Diantar Kurir' saat mengisi data pemesan di web dengan ongkos kirim flat Rp10.000, lalu masukkan alamat lengkapmu.</p></details>
         <details><summary>Bisa memesan dalam jumlah banyak?</summary><p>Bisa untuk acara kantor, syukuran, atau kumpul keluarga. Masukkan pesanan lebih awal agar kuota produksi dapur terpenuhi.</p></details>
       </div>
     </div>
@@ -227,8 +231,8 @@
 
   <footer>
     <div><a class="logo" href="#atas">Nom<b>Nom</b></a><p>Good Food, Happy Mood.</p></div>
-    <div><b>Layanan Pelanggan & Bantuan</b><p id="waShow">081234567890</p></div>
-    <div><b>Instagram Resmi</b><p id="igShow">@nomnom.mtr</p></div>
+    <div><b>Layanan Pelanggan & Bantuan</b><p><a id="waShow" href="https://wa.me/6281546021604" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;cursor:pointer">+62 815-4602-1604</a></p></div>
+    <div><b>Instagram Resmi</b><p><a id="igShow" href="https://www.instagram.com/nomnom.yummee/" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;cursor:pointer">@nomnom.yummee</a></p></div>
     <div><b>Panel Pengelola</b><p><a href="#admin" id="linkFooterAdmin" style="text-decoration:underline;cursor:pointer">Masuk Login Admin</a></p></div>
   </footer>
 </main>
@@ -279,6 +283,10 @@
     <div class="receipt" id="receiptContent">
       <!-- Struk dirender secara dinamis oleh JavaScript -->
     </div>
+
+    <a class="btn btn-whatsapp" id="btnSendWhatsApp" href="#" target="_blank" rel="noopener noreferrer" hidden>
+      Kirim Data Pesanan ke WhatsApp
+    </a>
 
     <div class="modal-actions">
       <button class="btn" type="button" id="btnPrintReceipt">
@@ -502,7 +510,7 @@
             </div>
             <div>
               <label for="cfgInstagram">Username Instagram</label>
-              <input id="cfgInstagram" placeholder="Contoh: nomnom.mtr">
+              <input id="cfgInstagram" placeholder="Contoh: nomnom.yummee">
             </div>
           </div>
           <div style="border-top:1px dashed var(--line);padding-top:.8rem;display:grid;gap:.6rem">

@@ -51,8 +51,8 @@ if ($method === 'GET') {
         'poOpen'       => ($rows['po_open'] ?? '1') === '1',
         'poClose'      => $rows['po_close'] ?? 'Jumat, 20.00 WITA',
         'pickup'       => $rows['pickup'] ?? 'Sabtu, 10.00 - 15.00',
-        'contactPhone' => $rows['contact_phone'] ?? '081234567890',
-        'instagram'    => $rows['instagram'] ?? 'nomnom.mtr',
+        'contactPhone' => $rows['contact_phone'] ?? '+62 815-4602-1604',
+        'instagram'    => $rows['instagram'] ?? 'nomnom.yummee',
         'bankAccounts' => parseBankAccounts($rows['bank_accounts'] ?? '')
     ];
 

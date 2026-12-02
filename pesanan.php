@@ -5,6 +5,22 @@ $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
 $input = getJsonInput();
 $allowedStatus = ['menunggu_bayar', 'terverifikasi', 'dimasak', 'siap', 'selesai', 'batal'];
+$deliveryFee = 10000;
+
+/**
+ * Hitung ongkos kirim pesanan berdasarkan metode pengiriman dan selisih total.
+ */
+function computeOrderDeliveryFee(array $order, array $items): int {
+    if (($order['metode_pengiriman'] ?? '') !== 'Antar') {
+        return 0;
+    }
+    $itemsTotal = 0;
+    foreach ($items as $item) {
+        $itemsTotal += (int)($item['subtotal'] ?? 0);
+    }
+    $diff = (int)($order['total_tagihan'] ?? 0) - $itemsTotal;
+    return $diff > 0 ? $diff : 10000;
+}
 
 // ========================================================
 // 1. GET: MENGAMBIL DATA PESANAN
@@ -43,6 +59,7 @@ if ($method === 'GET') {
         $stmtItems = $pdo->prepare('SELECT * FROM `detail_pesanan` WHERE `pesanan_id` = ?');
         $stmtItems->execute([$id]);
         $order['items'] = $stmtItems->fetchAll();
+        $order['ongkir'] = computeOrderDeliveryFee($order, $order['items']);
 
         jsonResponse(true, $order);
     }
@@ -81,6 +98,7 @@ if ($method === 'GET') {
             }
             foreach ($orders as &$ord) {
                 $ord['items'] = $itemsByOrder[$ord['id']] ?? [];
+                $ord['ongkir'] = computeOrderDeliveryFee($ord, $ord['items']);
             }
             unset($ord);
         }
@@ -125,7 +143,7 @@ if ($method === 'POST' && empty($action)) {
     if (!$nama || strlen($nama) > 100 || !preg_match('/^[0-9+()\-\s]{8,30}$/', $telp)
         || strlen($phoneDigits) < 8 || strlen($phoneDigits) > 15
         || !in_array($cara, ['Ambil di tempat', 'Antar'], true)
-        || ($cara === 'Antar' && !$alamat)
+        || ($cara === 'Antar' && !$alamat) || strlen($alamat) > 500
         || !in_array($bayar, ['transfer', 'qris', 'tunai'], true)
         || strlen($jadwal) > 100 || strlen($pengirimNama) > 100 || strlen($catatan) > 1000
         || $displayedTotal === false || $displayedTotal <= 0
@@ -133,9 +151,7 @@ if ($method === 'POST' && empty($action)) {
         jsonResponse(false, null, 'Data formulir pesanan tidak lengkap!', 400);
     }
 
-    if ($cara === 'Antar') {
-        jsonResponse(false, null, 'Layanan antar online belum tersedia karena ongkir belum ditetapkan.', 409);
-    }
+    $ongkir = ($cara === 'Antar') ? $deliveryFee : 0;
 
     $quantities = [];
     foreach ($items as $item) {
@@ -185,9 +201,11 @@ if ($method === 'POST' && empty($action)) {
             ];
         }
 
+        $total += $ongkir;
+
         if ($displayedTotal !== $total) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'Harga menu berubah. Perbarui halaman dan periksa kembali keranjang Anda.', 409);
+            jsonResponse(false, null, 'Total tagihan berubah. Perbarui halaman dan periksa kembali keranjang Anda.', 409);
         }
 
         $id = 'NOM-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(12)));
@@ -234,6 +252,7 @@ if ($method === 'POST' && empty($action)) {
             'cat' => $catatan,
             'status' => $status,
             'items' => $normalizedItems,
+            'ongkir' => $ongkir,
             'total' => $total,
         ], 'Pesanan berhasil disimpan di database!');
     } catch (Throwable $e) {

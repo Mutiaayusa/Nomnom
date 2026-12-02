@@ -11,13 +11,16 @@ const API_URL = {
   pengaturan: 'pengaturan.php'
 };
 
+const DELIVERY_FEE = 10000;
+const WHATSAPP_BUSINESS_NUMBER = "6281546021604";
+
 const DEFAULT_CONFIG = {
   storeName: "NomNom",
-  instagram: "nomnom.mtr",
+  instagram: "nomnom.yummee",
   poClose: "Jumat, 20.00 WITA",
   pickup: "Sabtu, 10.00 - 15.00",
   poOpen: true,
-  contactPhone: "081234567890",
+  contactPhone: "+62 815-4602-1604",
   bankAccounts: [
     { bank: "BCA", number: "0561928374", holder: "NomNom Official" },
     { bank: "Mandiri", number: "1610009876543", holder: "NomNom Official" }
@@ -206,8 +209,23 @@ function applyConfigToUI(){
   $("poStatus").textContent = CONFIG.poOpen ? "PO sedang dibuka" : "PO sedang ditutup";
   $("poClose").textContent = CONFIG.poClose || "-";
   $("poPick").textContent = CONFIG.pickup || "-";
-  $("waShow").textContent = CONFIG.contactPhone || "-";
-  $("igShow").textContent = "@" + (CONFIG.instagram || "-").replace(/^@/, "");
+
+  const waShow = $("waShow");
+  const phoneDisplay = CONFIG.contactPhone || "+62 815-4602-1604";
+  waShow.textContent = phoneDisplay;
+  if(waShow.tagName === "A"){
+    const waNum = formatWhatsAppNumber(
+      phoneDisplay !== "081234567890" ? phoneDisplay : WHATSAPP_BUSINESS_NUMBER
+    );
+    waShow.href = `https://wa.me/${waNum}`;
+  }
+
+  const igShow = $("igShow");
+  const igHandle = (CONFIG.instagram || "nomnom.yummee").replace(/^@/, "").trim() || "nomnom.yummee";
+  igShow.textContent = "@" + igHandle;
+  if(igShow.tagName === "A"){
+    igShow.href = `https://www.instagram.com/${encodeURIComponent(igHandle)}/`;
+  }
 }
 
 // ====== 4. KERANJANG BELANJA (CART) ======
@@ -281,6 +299,7 @@ function changeQty(id, d){
 }
 
 let inOrder = false;
+let isSubmittingOrder = false;
 function update(){
   const all = getAllCatalog();
   document.querySelectorAll("[data-ctl]").forEach(el => {
@@ -294,9 +313,14 @@ function update(){
     el.innerHTML = q ? stepper(id, q) : `<button class="add" type="button" data-add="${escapeHtml(id)}">Tambah</button>`;
   });
 
+  const antarEl = document.querySelector('input[name="cara"]:checked');
+  const isAntar = !!(antarEl && antarEl.value === "Antar");
+
   const items = all.filter(p => cart[p.id]);
-  const total = items.reduce((s, p) => s + p.price * cart[p.id], 0);
+  const subtotal = items.reduce((s, p) => s + p.price * cart[p.id], 0);
   const count = items.reduce((s, p) => s + cart[p.id], 0);
+  const ongkir = (isAntar && count > 0) ? DELIVERY_FEE : 0;
+  const total = subtotal + ongkir;
 
   $("cnt").textContent = count;
   $("total").textContent = rp(total);
@@ -311,8 +335,18 @@ function update(){
       </div>`).join("")
     : `<p class="empty">Belum ada pesanan. Silakan pilih menu di atas terlebih dahulu.</p>`;
 
+  const ongkirLine = $("ongkirLine");
+  if(ongkirLine){
+    ongkirLine.hidden = !isAntar;
+    const ongkirAmount = $("ongkirAmount");
+    if(ongkirAmount) ongkirAmount.textContent = rp(DELIVERY_FEE);
+  }
+
   const btnOrder = $("btnOrder");
-  if(!CONFIG.poOpen){
+  if(isSubmittingOrder){
+    btnOrder.disabled = true;
+    btnOrder.textContent = "Mengirim pesanan...";
+  } else if(!CONFIG.poOpen){
     btnOrder.disabled = true;
     btnOrder.textContent = "PO Sedang Ditutup";
   } else if(!count){
@@ -323,8 +357,6 @@ function update(){
     btnOrder.textContent = `Kirim Pesanan • ${rp(total)}`;
   }
 
-  const antarEl = document.querySelector('input[name="cara"]:checked');
-  const isAntar = antarEl && antarEl.value === "Antar";
   const alamatBox = $("alamatBox");
   const alamatInput = $("alamat");
   alamatBox.hidden = !isAntar;
@@ -353,6 +385,7 @@ function fmtDate(v){
 }
 
 $("form").addEventListener("input", () => update());
+$("form").addEventListener("change", () => update());
 
 // ====== 5. DATABASE PESANAN (MYSQL & LOCAL SYNC) ======
 let ALL_ORDERS = [];
@@ -375,19 +408,27 @@ function normalizeOrder(raw){
     subtotal: Number(it.subtotal) || 0
   })) : [];
 
+  const itemsTotal = items.reduce((s, it) => s + (Number(it.subtotal) || 0), 0);
+  const cara = raw.cara || raw.metode_pengiriman || "";
+  const total = Number(raw.total ?? raw.total_tagihan) || 0;
+  const ongkir = (raw.ongkir !== undefined && raw.ongkir !== null)
+    ? (Number(raw.ongkir) || 0)
+    : (cara === "Antar" ? (Math.max(0, total - itemsTotal) || DELIVERY_FEE) : 0);
+
   return {
     id: raw.id || "",
     dateTime: raw.dateTime || raw.created_at || "",
     nama: raw.nama || raw.nama_pemesan || "",
     telp: raw.telp || raw.telepon || "",
-    cara: raw.cara || raw.metode_pengiriman || "",
+    cara,
     alamat: raw.alamat || raw.alamat_antar || "",
     jadwal: raw.jadwal || "Segera diproses",
     bayar: raw.bayar || raw.metode_pembayaran || "",
     pengirimNama: raw.pengirimNama ?? raw.nama_pengirim ?? "",
     cat: raw.cat ?? raw.catatan ?? "",
     status: raw.status || "menunggu_bayar",
-    total: Number(raw.total ?? raw.total_tagihan) || 0,
+    ongkir,
+    total,
     items
   };
 }
@@ -412,9 +453,9 @@ $("form").addEventListener("submit", async e => {
 
   const all = getAllCatalog();
   const items = all.filter(p => cart[p.id]);
-  const total = items.reduce((s, p) => s + p.price * cart[p.id], 0);
-  if(inOrder) return;
-  if(!items.length || total <= 0){
+  const subtotal = items.reduce((s, p) => s + p.price * cart[p.id], 0);
+  if(isSubmittingOrder) return;
+  if(!items.length || subtotal <= 0){
     showToast("Keranjang kamu masih kosong. Silakan pilih menu terlebih dahulu!");
     return;
   }
@@ -422,6 +463,8 @@ $("form").addEventListener("submit", async e => {
   const nama = $("nama").value.trim();
   const telp = $("telp").value.trim();
   const cara = document.querySelector('input[name="cara"]:checked').value;
+  const ongkir = cara === "Antar" ? DELIVERY_FEE : 0;
+  const total = subtotal + ongkir;
   const alamat = cara === "Antar" ? $("alamat").value.trim() : "";
   const tgl = $("tgl").value;
   const jam = $("jam").value;
@@ -442,7 +485,7 @@ $("form").addEventListener("submit", async e => {
     items: items.map(p => ({ id: p.id, qty: cart[p.id] }))
   };
 
-  inOrder = true;
+  isSubmittingOrder = true;
   $("btnOrder").disabled = true;
   $("btnOrder").textContent = "Mengirim pesanan...";
   let orderData;
@@ -462,7 +505,7 @@ $("form").addEventListener("submit", async e => {
     showToast("Tidak dapat menghubungi server. Pesanan belum dikirim; coba lagi.");
     return;
   } finally {
-    inOrder = false;
+    isSubmittingOrder = false;
     update();
   }
 
@@ -477,7 +520,17 @@ $("form").addEventListener("submit", async e => {
   saveCart();
   update();
 
-  openOrderModal();
+  openOrderModal({ resetOnClose: true });
+
+  const waUrl = buildWhatsAppOrderUrl(orderData);
+  if(waUrl){
+    const waWin = window.open(waUrl, "_blank", "noopener,noreferrer");
+    if(waWin){
+      showToast("Pesanan tersimpan! Mengarahkan ke WhatsApp Bisnis...");
+    } else {
+      showToast("Pesanan tersimpan! Klik 'Kirim Data Pesanan ke WhatsApp' untuk mengirim ke toko.");
+    }
+  }
 
   if(isAdminLoggedIn) renderAdminOrders();
 });
@@ -485,16 +538,67 @@ $("form").addEventListener("submit", async e => {
 // ====== 6. RENDER STRUK DIGITAL & TRACKING PELANGGAN ======
 let currentReceiptOrderId = null;
 
-function formatStatusLabel(status){
+function formatStatusLabel(status, cara = ""){
   const labels = {
     menunggu_bayar: "Menunggu Pembayaran",
     terverifikasi: "Terverifikasi",
     dimasak: "Sedang Disiapkan",
-    siap: "Siap Diambil",
+    siap: cara === "Antar" ? "Siap Diantar" : "Siap Diambil",
     selesai: "Selesai",
     batal: "Dibatalkan"
   };
   return labels[status] || status;
+}
+
+function formatWhatsAppNumber(phone){
+  const digits = String(phone || "").replace(/\D/g, "");
+  if(!digits) return WHATSAPP_BUSINESS_NUMBER;
+  if(digits.startsWith("0")) return "62" + digits.slice(1);
+  if(digits.startsWith("8")) return "62" + digits;
+  return digits.length >= 8 ? digits : WHATSAPP_BUSINESS_NUMBER;
+}
+
+function formatPaymentLabel(bayar){
+  if(bayar === "transfer") return "Transfer Bank Langsung";
+  if(bayar === "qris") return "QRIS";
+  if(bayar === "tunai") return "Bayar Tunai";
+  return bayar || "-";
+}
+
+function buildWhatsAppOrderUrl(order){
+  const o = normalizeOrder(order);
+  if(!o) return "";
+  const rawPhone = (CONFIG.contactPhone && CONFIG.contactPhone !== "081234567890")
+    ? CONFIG.contactPhone
+    : WHATSAPP_BUSINESS_NUMBER;
+  const waNumber = formatWhatsAppNumber(rawPhone);
+
+  const itemLines = o.items.map(it => `- ${it.name} (${it.qty}x) = ${rp(it.subtotal)}`);
+  if(o.ongkir > 0){
+    itemLines.push(`- Ongkos Kirim (Kurir) = ${rp(o.ongkir)}`);
+  }
+
+  const lines = [
+    `*PESANAN BARU - ${CONFIG.storeName || "NomNom"}*`,
+    `No. Pesanan: #${o.id}`,
+    `Waktu: ${o.dateTime || "-"}`,
+    "",
+    `Nama: ${o.nama}`,
+    `No. HP: ${o.telp}`,
+    `Pengiriman: ${o.cara}`,
+    ...(o.alamat ? [`Alamat Antar: ${o.alamat}`] : []),
+    `Jadwal: ${o.jadwal || "Segera diproses"}`,
+    `Pembayaran: ${formatPaymentLabel(o.bayar)}`,
+    ...(o.bayar !== "tunai" && o.pengirimNama && o.pengirimNama !== "-" ? [`Nama Pengirim: ${o.pengirimNama}`] : []),
+    ...(o.cat && o.cat !== "-" ? [`Catatan: ${o.cat}`] : []),
+    "",
+    "*Rincian Pesanan:*",
+    ...itemLines,
+    "",
+    `*Total Tagihan: ${rp(o.total)}*`
+  ];
+
+  return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 async function renderReceipt(rawOrder, options = {}){
@@ -570,10 +674,16 @@ async function renderReceipt(rawOrder, options = {}){
         <small style="color:var(--muted)">Status pembayaran diperbarui setelah diverifikasi oleh admin.</small>
       </div>`;
   } else if(o.bayar === "tunai"){
+    const tunaiTitle = o.cara === "Antar"
+      ? "Metode Bayar Tunai saat Diantar (COD)"
+      : "Metode Bayar Tunai di Outlet";
+    const tunaiDesc = o.cara === "Antar"
+      ? `Silakan siapkan uang tunai sebesar <b>${rp(o.total)}</b> saat pesanan diantar kurir ke alamatmu.`
+      : `Silakan siapkan uang tunai sebesar <b>${rp(o.total)}</b> saat pengambilan pesanan di outlet NomNom.`;
     payDetailHtml = `
       <div class="receipt-paybox">
-        <span class="receipt-section-title">Metode Bayar Tunai di Outlet</span>
-        <p style="margin:0;font-size:.88rem">Silakan siapkan uang tunai sebesar <b>${rp(o.total)}</b> saat pengambilan pesanan di outlet NomNom.</p>
+        <span class="receipt-section-title">${tunaiTitle}</span>
+        <p style="margin:0;font-size:.88rem">${tunaiDesc}</p>
       </div>`;
   } else {
     payDetailHtml = `
@@ -592,6 +702,16 @@ async function renderReceipt(rawOrder, options = {}){
       <div class="val rp">${rp(it.subtotal)}</div>
     </div>
   `).join("");
+
+  const ongkirReceiptHtml = o.ongkir > 0
+    ? `<div class="receipt-item">
+        <div>
+          <div class="receipt-item-title">Ongkos Kirim (Diantar Kurir)</div>
+          <div class="receipt-item-qty">Tarif flat pengantaran</div>
+        </div>
+        <div class="val rp">${rp(o.ongkir)}</div>
+      </div>`
+    : "";
 
   $("receiptContent").innerHTML = `
     <div class="receipt-top">
@@ -615,6 +735,7 @@ async function renderReceipt(rawOrder, options = {}){
     <div class="receipt-items">
       <span class="receipt-section-title">Rincian Menu</span>
       ${itemsHtml}
+      ${ongkirReceiptHtml}
     </div>
 
     <div class="receipt-total">
@@ -624,6 +745,19 @@ async function renderReceipt(rawOrder, options = {}){
 
     <div>${payDetailHtml}</div>
   `;
+
+  const waBtn = $("btnSendWhatsApp");
+  if(waBtn){
+    const waUrl = buildWhatsAppOrderUrl(o);
+    if(waUrl && !options.hideWhatsApp){
+      waBtn.href = waUrl;
+      waBtn.hidden = false;
+    } else {
+      waBtn.href = "#";
+      waBtn.hidden = true;
+    }
+  }
+
   return statusRefreshed;
 }
 
@@ -699,24 +833,42 @@ function copyTextValue(text, btn){
   });
 }
 
-function openOrderModal(){
+let shouldResetFormOnOrderClose = false;
+
+function syncBodyScrollLock(){
+  const hasOpenModal = !$("orderModal").hidden
+    || !$("historyModal").hidden
+    || !$("adminLoginModal").hidden
+    || !$("adminDashboardModal").hidden;
+  document.body.style.overflow = hasOpenModal ? "hidden" : "";
+}
+
+function openOrderModal(options = {}){
+  shouldResetFormOnOrderClose = Boolean(options.resetOnClose);
+  $("btnCloseModal").textContent = shouldResetFormOnOrderClose ? "Selesai & Pesan Baru" : "Tutup";
   $("orderModal").hidden = false;
-  document.body.style.overflow = "hidden";
+  syncBodyScrollLock();
 }
 
 function closeOrderModal(){
   $("orderModal").hidden = true;
-  document.body.style.overflow = "";
+  syncBodyScrollLock();
 }
 
 $("btnCloseModal").addEventListener("click", () => {
+  const shouldReset = shouldResetFormOnOrderClose;
   closeOrderModal();
-  $("form").reset();
-  update();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if(shouldReset){
+    $("form").reset();
+    update();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 });
 
 $("btnCloseOrderModalX").addEventListener("click", closeOrderModal);
+$("orderModal").addEventListener("click", e => {
+  if(e.target === $("orderModal")) closeOrderModal();
+});
 
 $("btnPrintReceipt").addEventListener("click", () => window.print());
 
@@ -725,7 +877,7 @@ $("btnViewLastOrder").addEventListener("click", async () => {
     const last = JSON.parse(localStorage.getItem("nomnom-last-order") || "null");
     if(last){
       await renderReceipt(last);
-      openOrderModal();
+      openOrderModal({ resetOnClose: false });
     }
   } catch(e){}
 });
@@ -757,7 +909,7 @@ function openHistoryModal(){
           </div>
           <div style="font-size:.85rem;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:.5rem">
             <span>${escapeHtml(o.dateTime)} &bull; ${escapeHtml(o.cara)}</span>
-            <span class="pill" style="font-size:.7rem;padding:.15rem .5rem">${escapeHtml(formatStatusLabel(st))}</span>
+            <span class="pill" style="font-size:.7rem;padding:.15rem .5rem">${escapeHtml(formatStatusLabel(st, o.cara))}</span>
           </div>
         </div>
       `;
@@ -765,7 +917,7 @@ function openHistoryModal(){
   }
 
   m.hidden = false;
-  document.body.style.overflow = "hidden";
+  syncBodyScrollLock();
 }
 
 async function viewHistoryItem(idx){
@@ -774,7 +926,7 @@ async function viewHistoryItem(idx){
     if(history[idx]){
       $("historyModal").hidden = true;
       await renderReceipt(history[idx]);
-      openOrderModal();
+      openOrderModal({ resetOnClose: false });
     }
   } catch(e){}
 }
@@ -809,7 +961,7 @@ $("trackLookupForm").addEventListener("submit", async e => {
     upsertLocalHistory(order);
     $("historyModal").hidden = true;
     await renderReceipt(order, { skipFetch: true });
-    openOrderModal();
+    openOrderModal({ resetOnClose: false });
   } catch(err){
     errEl.textContent = "Tidak dapat menghubungi server. Coba lagi.";
     errEl.hidden = false;
@@ -822,11 +974,17 @@ $("trackLookupForm").addEventListener("submit", async e => {
 $("btnOpenHistory").addEventListener("click", openHistoryModal);
 $("btnCloseHistory").addEventListener("click", () => {
   $("historyModal").hidden = true;
-  document.body.style.overflow = "";
+  syncBodyScrollLock();
 });
 $("btnCloseHistoryX").addEventListener("click", () => {
   $("historyModal").hidden = true;
-  document.body.style.overflow = "";
+  syncBodyScrollLock();
+});
+$("historyModal").addEventListener("click", e => {
+  if(e.target === $("historyModal")){
+    $("historyModal").hidden = true;
+    syncBodyScrollLock();
+  }
 });
 
 // ====== 8. SISTEM ADMIN (LOGIN & MYSQL AUTH) ======
@@ -904,7 +1062,7 @@ function openAdminLoginModal(){
   $("loginError").textContent = "Username atau password salah!";
   $("loginError").hidden = true;
   $("adminLoginModal").hidden = false;
-  document.body.style.overflow = "hidden";
+  syncBodyScrollLock();
   checkAdminSessionFromDB(true);
 }
 
@@ -913,7 +1071,7 @@ function closeAdminLoginModal(){
   $("adminPass").value = "";
   $("adminPassConfirm").value = "";
   $("adminSetupKey").value = "";
-  document.body.style.overflow = "";
+  syncBodyScrollLock();
 }
 
 $("linkFooterAdmin").addEventListener("click", (e) => {
@@ -995,7 +1153,7 @@ let currentOrderFilter = "all";
 
 async function openAdminDashboard(){
   $("adminDashboardModal").hidden = false;
-  document.body.style.overflow = "hidden";
+  syncBodyScrollLock();
   await fetchAdminOrdersFromDB();
   renderAdminOrders();
   renderAdminCatalogList();
@@ -1004,11 +1162,17 @@ async function openAdminDashboard(){
 
 function closeAdminDashboard(){
   $("adminDashboardModal").hidden = true;
-  document.body.style.overflow = "";
+  syncBodyScrollLock();
 }
 
 $("btnCloseDashboard").addEventListener("click", closeAdminDashboard);
 $("btnOpenDashboard").addEventListener("click", openAdminDashboard);
+$("adminDashboardModal").addEventListener("click", e => {
+  if(e.target === $("adminDashboardModal")) closeAdminDashboard();
+});
+$("adminLoginModal").addEventListener("click", e => {
+  if(e.target === $("adminLoginModal")) closeAdminLoginModal();
+});
 
 // Tab switching
 const tabBtns = [
@@ -1122,6 +1286,7 @@ function renderAdminOrders(){
           </div>
           <div>
             <div><b>Menu:</b> ${itemsText}</div>
+            ${o.ongkir > 0 ? `<div><b>Ongkir:</b> <span class="rp">${rp(o.ongkir)}</span></div>` : ""}
             <div><b>Total Tagihan:</b> <b class="rp" style="color:var(--accent)">${rp(o.total)}</b> (${escapeHtml(o.bayar.toUpperCase())})</div>
             ${senderInfo}
             ${o.cat && o.cat !== "-" ? `<div><b>Catatan:</b> ${escapeHtml(o.cat)}</div>` : ""}
@@ -1164,16 +1329,16 @@ async function adminSetStatus(orderId, newStatus){
     o.status = newStatus;
     saveAllOrdersLocal();
     renderAdminOrders();
-    showToast(`Status pesanan #${orderId} diubah menjadi: ${formatStatusLabel(newStatus)}`);
-    if(currentReceiptOrderId === orderId) renderReceipt(o, { skipFetch: true });
+    showToast(`Status pesanan #${orderId} diubah menjadi: ${formatStatusLabel(newStatus, o.cara)}`);
+    if(currentReceiptOrderId === orderId) renderReceipt(o, { skipFetch: true, hideWhatsApp: true });
   }
 }
 
 function adminViewReceipt(orderId){
   const o = ALL_ORDERS.find(it => it.id === orderId);
   if(o){
-    renderReceipt(o, { skipFetch: true });
-    openOrderModal();
+    renderReceipt(o, { skipFetch: true, hideWhatsApp: true });
+    openOrderModal({ resetOnClose: false });
   }
 }
 
@@ -1489,6 +1654,16 @@ document.addEventListener("click", e => {
 });
 
 document.addEventListener("keydown", e => {
+  if(e.key === "Escape"){
+    if(!$("orderModal").hidden) return closeOrderModal();
+    if(!$("historyModal").hidden){
+      $("historyModal").hidden = true;
+      return syncBodyScrollLock();
+    }
+    if(!$("adminLoginModal").hidden) return closeAdminLoginModal();
+    if(!$("adminDashboardModal").hidden) return closeAdminDashboard();
+    return;
+  }
   if(e.key !== "Enter" && e.key !== " ") return;
   const historyCard = e.target.closest("[data-history-idx]");
   if(historyCard){

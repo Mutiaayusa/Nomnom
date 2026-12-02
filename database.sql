@@ -87,6 +87,6 @@ INSERT INTO `pengaturan_toko` (`kunci`, `nilai`) VALUES
 ('po_open', '1'),
 ('po_close', 'Jumat, 20.00 WITA'),
 ('pickup', 'Sabtu, 10.00 - 15.00'),
-('contact_phone', '081234567890'),
-('instagram', 'nomnom.mtr'),
+('contact_phone', '+62 815-4602-1604'),
+('instagram', 'nomnom.yummee'),
 ('bank_accounts', '[{"bank":"BCA","number":"0561928374","holder":"NomNom Official"},{"bank":"Mandiri","number":"1610009876543","holder":"NomNom Official"}]');
