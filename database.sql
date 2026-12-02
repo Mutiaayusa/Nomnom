@@ -89,5 +89,5 @@ INSERT INTO `pengaturan_toko` (`kunci`, `nilai`) VALUES
 ('pickup', 'Sabtu, 10.00 - 15.00'),
 ('contact_phone', '+62 815-4602-1604'),
 ('instagram', 'nomnom.yummee'),
-('outlet_address', 'Kantin Teknik UNRAM, Jl. Majapahit No.62, Mataram'),
-('qris_image', 'asset/qris.jpeg');
+('outlet_address', 'Kota Mataram (konfirmasi titik ambil via WA toko)'),
+('payment_method', 'QRIS');
