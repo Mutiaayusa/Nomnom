@@ -4,9 +4,9 @@ Aplikasi web pemesanan pre-order (PO) fullstack berbasis HTML/CSS/JavaScript den
 
 ## Fitur Utama
 - **Katalog Menu & Paket Hemat**: Tampilan kartu menu satuan dan paket hemat dengan status stok (`Tersedia` / `Habis`).
-- **Checkout & Struk Digital**: Mendukung pembayaran **Transfer Bank**, **QRIS** (`asset/qris.jpeg`), dan **Tunai di Outlet**, lengkap dengan struk cetak/PDF.
+- **Checkout & Struk Digital**: Mendukung pembayaran **QRIS** (`asset/qris.jpeg`) dan **Tunai**, lengkap dengan struk cetak/PDF.
 - **Lacak Pesanan**: Pelanggan dapat memantau status pesanan (`Menunggu Pembayaran`, `Terverifikasi`, `Sedang Disiapkan`, `Siap Diambil`, `Selesai`, `Dibatalkan`) lewat riwayat lokal maupun pencarian manual dengan ID Pesanan + No. HP.
-- **Dashboard Admin**: Kelola pesanan masuk, verifikasi pembayaran, CRUD katalog menu, pengaturan jadwal PO, kontak toko, daftar rekening bank, serta ganti password admin.
+- **Dashboard Admin**: Kelola pesanan masuk, verifikasi pembayaran, CRUD katalog menu, pengaturan jadwal PO, kontak toko, serta ganti password admin.
 
 ## Cara Menjalankan (XAMPP / Laragon)
 1. Salin folder `Nomnom` ke direktori web server (`htdocs` pada XAMPP atau `www` pada Laragon).

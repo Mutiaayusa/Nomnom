@@ -57,7 +57,7 @@
       <span class="pill"><i></i><span id="poStatus">PO sedang dibuka</span></span>
       <h2>Info PO minggu ini</h2>
       <div class="row"><span>PO ditutup</span><b id="poClose">Jumat, 20.00 WITA</b></div>
-      <div class="row"><span>Pengambilan</span><b id="poPick">Sesuai jadwal yang dipilih di web</b></div>
+      <div class="row"><span>Pengambilan</span><b id="poPick">Sabtu, 10.00 - 15.00</b></div>
       <div class="row"><span>Wilayah</span><b>Mataram dan sekitarnya</b></div>
       <div class="row"><span>Mulai dari</span><b class="rp">Rp10.000</b></div>
     </aside>
@@ -90,7 +90,7 @@
       <div class="head">
         <span class="eyebrow">Transaksi Online</span>
         <h2>Selesaikan pesanan langsung di web.</h2>
-        <p>Kirim pesanan lewat website dan dapatkan nomor pesanan. Pembayaran transfer akan diverifikasi oleh tim NomNom.</p>
+        <p>Kirim pesanan lewat website dan dapatkan nomor pesanan. Pembayaran QRIS akan diverifikasi oleh tim NomNom.</p>
       </div>
       <div class="ogrid">
         <!-- Panel Ringkasan -->
@@ -129,9 +129,19 @@
                 <label><input type="radio" name="cara" value="Antar"><span>Diantar Kurir (+Rp10.000)</span></label>
               </div>
             </div>
-            <div class="two">
-              <div><label for="tgl">Tanggal</label><input id="tgl" type="date"></div>
-              <div><label for="jam">Jam</label><input id="jam" type="time"></div>
+            <div>
+              <label for="slotJam">Jadwal Ambil / Antar (Batch PO) <span class="req">*</span></label>
+              <div class="po-schedule-note">
+                <span>Jadwal PO aktif:</span>
+                <b id="checkoutPoPick">Sabtu, 10.00 - 15.00</b>
+              </div>
+              <select id="slotJam" required>
+                <option value="">-- Pilih slot jam ambil / antar --</option>
+                <option value="Pagi (10.00 - 12.00 WITA)">Pagi (10.00 - 12.00 WITA)</option>
+                <option value="Siang (12.00 - 14.00 WITA)">Siang (12.00 - 14.00 WITA)</option>
+                <option value="Sore (14.00 - 15.00 WITA)">Sore (14.00 - 15.00 WITA)</option>
+                <option value="Sesuai jadwal PO">Fleksibel (Sesuai jadwal PO)</option>
+              </select>
             </div>
             <p class="hint">Layanan antar kurir dikenakan ongkos kirim flat Rp10.000.</p>
             <div id="alamatBox" hidden>
@@ -142,16 +152,7 @@
               <label id="lblbayar">Pilih Metode Pembayaran <span class="req">*</span></label>
               <div class="pay-options" role="radiogroup" aria-labelledby="lblbayar">
                 <label class="pay-item">
-                  <input type="radio" name="bayar" value="transfer" checked>
-                  <span class="pay-card">
-                    <span class="pay-title">
-                      <span>Transfer Bank Langsung</span>
-                    </span>
-                    <small>Transfer ke rekening resmi NomNom yang tercantum pada struk</small>
-                  </span>
-                </label>
-                <label class="pay-item">
-                  <input type="radio" name="bayar" value="qris">
+                  <input type="radio" name="bayar" value="qris" checked>
                   <span class="pay-card">
                     <span class="pay-title">
                       <span>QRIS (Scan Kode QR)</span>
@@ -171,10 +172,10 @@
               </div>
             </div>
 
-            <!-- Box input pengirim untuk transfer / QRIS -->
+            <!-- Box input pengirim untuk QRIS -->
             <div id="paymentProofBox" class="proof-box">
-              <label for="pengirimNama">Nama Pengirim / Pemilik Akun (Opsional)</label>
-              <input id="pengirimNama" placeholder="Untuk membantu pencocokan pembayaran transfer atau QRIS">
+              <label for="pengirimNama">Nama Pengirim / Pemilik Akun QRIS (Opsional)</label>
+              <input id="pengirimNama" placeholder="Untuk membantu pencocokan pembayaran QRIS">
             </div>
 
             <div>
@@ -203,7 +204,7 @@
     <ol class="steps">
       <li><b>Pilih menu</b><span>Tentukan varian kimbab, kebab, atau sate pusut favoritmu.</span></li>
       <li><b>Isi data pengiriman</b><span>Tentukan jadwal dan metode: ambil di outlet atau diantar kurir (+Rp10.000).</span></li>
-      <li><b>Selesaikan pembayaran</b><span>Ikuti instruksi transfer bank, scan QRIS, atau bayar tunai saat diambil.</span></li>
+      <li><b>Selesaikan pembayaran</b><span>Ikuti instruksi scan QRIS atau bayar tunai saat pesanan diterima.</span></li>
       <li><b>Terima pesanan</b><span>Struk invoice langsung terbit di web dan pesanan disiapkan dapur.</span></li>
     </ol>
   </section>
@@ -221,7 +222,7 @@
       <div>
         <div class="head" style="margin-bottom:.4rem"><span class="eyebrow">Pertanyaan umum</span></div>
         <details><summary>Apa itu pre-order (PO)?</summary><p>Pesanan dikumpulkan sampai batas waktu PO di web, lalu diproduksi segar dan dapat diambil/diantar sesuai jadwal.</p></details>
-        <details><summary>Bagaimana cara pembayarannya?</summary><p>Kamu bisa transfer ke rekening toko atau scan QRIS yang tercantum pada struk, atau membayar tunai saat pesanan diambil. Pembayaran transfer/QRIS akan diverifikasi oleh admin.</p></details>
+        <details><summary>Bagaimana cara pembayarannya?</summary><p>Kamu bisa bayar dengan scan QRIS yang tercantum pada struk atau membayar tunai saat pesanan diterima. Pembayaran QRIS akan diverifikasi oleh admin.</p></details>
         <details><summary>Apakah ada struk atau bukti pemesanan?</summary><p>Ya, setelah klik tombol pesan, struk digital resmi akan langsung muncul di web dan bisa dicetak atau disimpan sebagai file PDF.</p></details>
         <details><summary>Bisa pesan antar ke alamat?</summary><p>Bisa! Pilih opsi 'Diantar Kurir' saat mengisi data pemesan di web dengan ongkos kirim flat Rp10.000, lalu masukkan alamat lengkapmu.</p></details>
         <details><summary>Bisa memesan dalam jumlah banyak?</summary><p>Bisa untuk acara kantor, syukuran, atau kumpul keluarga. Masukkan pesanan lebih awal agar kuota produksi dapur terpenuhi.</p></details>
@@ -512,13 +513,6 @@
               <label for="cfgInstagram">Username Instagram</label>
               <input id="cfgInstagram" placeholder="Contoh: nomnom.yummee">
             </div>
-          </div>
-          <div style="border-top:1px dashed var(--line);padding-top:.8rem;display:grid;gap:.6rem">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">
-              <label style="margin:0">Rekening Transfer Bank</label>
-              <button type="button" class="btn-action-status" id="btnAddBankRow">+ Tambah Rekening</button>
-            </div>
-            <div id="cfgBankAccountsList" style="display:grid;gap:.55rem"></div>
           </div>
           <div style="border-top:1px dashed var(--line);padding-top:.8rem;display:grid;gap:.75rem">
             <div>

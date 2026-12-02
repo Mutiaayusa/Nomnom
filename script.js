@@ -20,11 +20,7 @@ const DEFAULT_CONFIG = {
   poClose: "Jumat, 20.00 WITA",
   pickup: "Sabtu, 10.00 - 15.00",
   poOpen: true,
-  contactPhone: "+62 815-4602-1604",
-  bankAccounts: [
-    { bank: "BCA", number: "0561928374", holder: "NomNom Official" },
-    { bank: "Mandiri", number: "1610009876543", holder: "NomNom Official" }
-  ]
+  contactPhone: "+62 815-4602-1604"
 };
 
 const ALLOWED_TILES = new Set([
@@ -45,14 +41,6 @@ function escapeHtml(val){
     .replace(/'/g, "&#39;");
 }
 
-function getLocalDateIso(){
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 let CONFIG = { ...DEFAULT_CONFIG };
 try {
   const savedCfg = localStorage.getItem("nomnom_config");
@@ -62,9 +50,6 @@ try {
       const hadLegacyAdminConfig = Object.prototype.hasOwnProperty.call(parsedCfg, "admin");
       if(hadLegacyAdminConfig) delete parsedCfg.admin;
       CONFIG = { ...DEFAULT_CONFIG, ...parsedCfg };
-      if(!Array.isArray(CONFIG.bankAccounts) || !CONFIG.bankAccounts.length){
-        CONFIG.bankAccounts = [...DEFAULT_CONFIG.bankAccounts];
-      }
       if(hadLegacyAdminConfig) localStorage.setItem("nomnom_config", JSON.stringify(parsedCfg));
     }
   }
@@ -194,9 +179,6 @@ async function syncSettingsFromDB(){
       const json = await res.json();
       if(json.success && json.data){
         CONFIG = { ...CONFIG, ...json.data };
-        if(!Array.isArray(CONFIG.bankAccounts) || !CONFIG.bankAccounts.length){
-          CONFIG.bankAccounts = [...DEFAULT_CONFIG.bankAccounts];
-        }
         saveConfig();
         applyConfigToUI();
         update();
@@ -209,6 +191,7 @@ function applyConfigToUI(){
   $("poStatus").textContent = CONFIG.poOpen ? "PO sedang dibuka" : "PO sedang ditutup";
   $("poClose").textContent = CONFIG.poClose || "-";
   $("poPick").textContent = CONFIG.pickup || "-";
+  if($("checkoutPoPick")) $("checkoutPoPick").textContent = CONFIG.pickup || "Sesuai jadwal PO";
 
   const waShow = $("waShow");
   const phoneDisplay = CONFIG.contactPhone || "+62 815-4602-1604";
@@ -378,10 +361,13 @@ function checkLastOrder(){
   } catch(e){}
 }
 
-function fmtDate(v){
-  if(!v) return "-";
-  const [y, m, d] = v.split("-");
-  return `${d}/${m}/${y}`;
+function formatOrderSchedule(slot){
+  const pickup = (CONFIG.pickup || "").trim();
+  if(!slot || slot === "Sesuai jadwal PO"){
+    return pickup || "Sesuai jadwal PO";
+  }
+  const poDay = pickup.replace(/,?\s*\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}.*$/i, "").trim();
+  return poDay ? `${poDay} • ${slot}` : slot;
 }
 
 $("form").addEventListener("input", () => update());
@@ -422,7 +408,7 @@ function normalizeOrder(raw){
     telp: raw.telp || raw.telepon || "",
     cara,
     alamat: raw.alamat || raw.alamat_antar || "",
-    jadwal: raw.jadwal || "Segera diproses",
+    jadwal: raw.jadwal || "Sesuai jadwal PO",
     bayar: raw.bayar || raw.metode_pembayaran || "",
     pengirimNama: raw.pengirimNama ?? raw.nama_pengirim ?? "",
     cat: raw.cat ?? raw.catatan ?? "",
@@ -466,18 +452,23 @@ $("form").addEventListener("submit", async e => {
   const ongkir = cara === "Antar" ? DELIVERY_FEE : 0;
   const total = subtotal + ongkir;
   const alamat = cara === "Antar" ? $("alamat").value.trim() : "";
-  const tgl = $("tgl").value;
-  const jam = $("jam").value;
+  const slotJam = $("slotJam").value;
   const bayar = document.querySelector('input[name="bayar"]:checked').value;
   const pengirimNama = $("pengirimNama") ? $("pengirimNama").value.trim() : "";
   const cat = $("cat").value.trim();
+
+  if(!slotJam){
+    showToast("Pilih slot jam ambil/antar terlebih dahulu.");
+    $("slotJam").focus();
+    return;
+  }
 
   const orderPayload = {
     nama,
     telp,
     cara,
     alamat,
-    jadwal: [fmtDate(tgl), jam].filter(s => s && s !== "-").join(" - "),
+    jadwal: formatOrderSchedule(slotJam),
     bayar,
     pengirimNama,
     cat,
@@ -559,9 +550,9 @@ function formatWhatsAppNumber(phone){
 }
 
 function formatPaymentLabel(bayar){
-  if(bayar === "transfer") return "Transfer Bank Langsung";
   if(bayar === "qris") return "QRIS";
   if(bayar === "tunai") return "Bayar Tunai";
+  if(bayar === "transfer") return "Transfer Bank (Riwayat Lama)";
   return bayar || "-";
 }
 
@@ -587,7 +578,7 @@ function buildWhatsAppOrderUrl(order){
     `No. HP: ${o.telp}`,
     `Pengiriman: ${o.cara}`,
     ...(o.alamat ? [`Alamat Antar: ${o.alamat}`] : []),
-    `Jadwal: ${o.jadwal || "Segera diproses"}`,
+    `Jadwal: ${o.jadwal || "Sesuai jadwal PO"}`,
     `Pembayaran: ${formatPaymentLabel(o.bayar)}`,
     ...(o.bayar !== "tunai" && o.pengirimNama && o.pengirimNama !== "-" ? [`Nama Pengirim: ${o.pengirimNama}`] : []),
     ...(o.cat && o.cat !== "-" ? [`Catatan: ${o.cat}`] : []),
@@ -647,22 +638,7 @@ async function renderReceipt(rawOrder, options = {}){
     ? `<small style="color:var(--muted)">Pengirim: <b>${escapeHtml(o.pengirimNama)}</b></small>`
     : "";
 
-  if(o.bayar === "transfer"){
-    const accounts = (CONFIG.bankAccounts || DEFAULT_CONFIG.bankAccounts).map(b => `
-      <div class="pay-detail-row">
-        <span><b>${escapeHtml(b.bank)}</b>: <code>${escapeHtml(b.number)}</code> (${escapeHtml(b.holder)})</span>
-        <button type="button" class="btn-copy-sm" data-copy="${escapeHtml(b.number)}">Salin</button>
-      </div>
-    `).join("");
-    payDetailHtml = `
-      <div class="receipt-paybox">
-        <span class="receipt-section-title">Transfer Rekening Toko</span>
-        ${accounts}
-        ${pengirimHtml}
-        <small style="color:var(--muted)">Silakan transfer tepat sebesar <b>${rp(o.total)}</b>.</small>
-        <small style="color:var(--muted)">Status pembayaran diperbarui setelah diverifikasi oleh admin.</small>
-      </div>`;
-  } else if(o.bayar === "qris"){
+  if(o.bayar === "qris"){
     payDetailHtml = `
       <div class="receipt-paybox">
         <span class="receipt-section-title">Pembayaran QRIS</span>
@@ -672,6 +648,13 @@ async function renderReceipt(rawOrder, options = {}){
         </div>
         ${pengirimHtml}
         <small style="color:var(--muted)">Status pembayaran diperbarui setelah diverifikasi oleh admin.</small>
+      </div>`;
+  } else if(o.bayar === "transfer"){
+    payDetailHtml = `
+      <div class="receipt-paybox">
+        <span class="receipt-section-title">Pembayaran Transfer Bank (Riwayat Lama)</span>
+        ${pengirimHtml}
+        <p style="margin:0;font-size:.88rem">Total tagihan: <b>${rp(o.total)}</b>. Metode transfer bank sudah dinonaktifkan untuk pesanan baru; gunakan QRIS atau hubungi toko bila memerlukan bantuan.</p>
       </div>`;
   } else if(o.bayar === "tunai"){
     const tunaiTitle = o.cara === "Antar"
@@ -1498,34 +1481,6 @@ async function deleteCatalogItem(id){
 }
 
 // --- Tab 3: Pengaturan PO & Toko ---
-function createBankEditorRow(acc = { bank: "", number: "", holder: "" }){
-  const row = document.createElement("div");
-  row.className = "bank-editor-row";
-  row.innerHTML = `
-    <input type="text" class="cfg-bank-name" placeholder="Nama Bank (BCA)" maxlength="40" value="${escapeHtml(acc.bank)}">
-    <input type="text" class="cfg-bank-num" placeholder="No. Rekening" maxlength="40" value="${escapeHtml(acc.number)}">
-    <input type="text" class="cfg-bank-holder" placeholder="Atas Nama" maxlength="80" value="${escapeHtml(acc.holder)}">
-    <button type="button" class="btn-action-status danger" data-remove-bank-row title="Hapus rekening">Hapus</button>
-  `;
-  return row;
-}
-
-function renderBankAccountsEditor(accounts){
-  const list = $("cfgBankAccountsList");
-  list.innerHTML = "";
-  const items = Array.isArray(accounts) && accounts.length ? accounts : DEFAULT_CONFIG.bankAccounts;
-  items.forEach(acc => list.appendChild(createBankEditorRow(acc)));
-}
-
-$("btnAddBankRow").addEventListener("click", () => {
-  const list = $("cfgBankAccountsList");
-  if(list.children.length >= 10){
-    showToast("Maksimal 10 rekening bank.");
-    return;
-  }
-  list.appendChild(createBankEditorRow());
-});
-
 function loadStoreSettingsIntoForm(){
   $("cfgPoOpen").checked = !!CONFIG.poOpen;
   $("cfgPoOpenLabel").textContent = CONFIG.poOpen ? "Buka (Pelanggan bisa memesan)" : "Tutup (Pemesanan dinonaktifkan)";
@@ -1533,7 +1488,6 @@ function loadStoreSettingsIntoForm(){
   $("cfgPickup").value = CONFIG.pickup || "";
   $("cfgPhone").value = CONFIG.contactPhone || "";
   $("cfgInstagram").value = CONFIG.instagram || "";
-  renderBankAccountsEditor(CONFIG.bankAccounts);
   $("cfgCurrentPass").value = "";
   $("cfgNewPass").value = "";
   $("cfgNewPassConfirm").value = "";
@@ -1546,23 +1500,12 @@ $("cfgPoOpen").addEventListener("change", e => {
 // Simpan Pengaturan Toko ke Database MySQL
 $("storeSettingsForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const bankAccounts = [];
-  $("cfgBankAccountsList").querySelectorAll(".bank-editor-row").forEach(row => {
-    const bank = row.querySelector(".cfg-bank-name").value.trim();
-    const number = row.querySelector(".cfg-bank-num").value.trim();
-    const holder = row.querySelector(".cfg-bank-holder").value.trim();
-    if(bank && number){
-      bankAccounts.push({ bank, number, holder: holder || "NomNom Official" });
-    }
-  });
-
   const nextConfig = {
     poOpen: $("cfgPoOpen").checked,
     poClose: $("cfgPoClose").value.trim(),
     pickup: $("cfgPickup").value.trim(),
     contactPhone: $("cfgPhone").value.trim(),
-    instagram: $("cfgInstagram").value.trim().replace(/^@/, ""),
-    bankAccounts: bankAccounts.length ? bankAccounts : [...DEFAULT_CONFIG.bankAccounts]
+    instagram: $("cfgInstagram").value.trim().replace(/^@/, "")
   };
 
   try {
@@ -1634,16 +1577,6 @@ document.addEventListener("click", e => {
     if(btn.dataset.toggleStock) return toggleStockStatus(btn.dataset.toggleStock);
     if(btn.dataset.editCat) return editCatalogItem(btn.dataset.editCat);
     if(btn.dataset.deleteCat) return deleteCatalogItem(btn.dataset.deleteCat);
-    if(btn.hasAttribute("data-remove-bank-row")){
-      const row = btn.closest(".bank-editor-row");
-      const list = $("cfgBankAccountsList");
-      if(row && list && list.children.length > 1){
-        row.remove();
-      } else {
-        showToast("Minimal harus ada satu rekening bank.");
-      }
-      return;
-    }
   }
 
   const historyCard = e.target.closest("[data-history-idx]");
@@ -1697,7 +1630,6 @@ new IntersectionObserver(es => {
 },{ threshold: .12 }).observe($("pesan"));
 
 applyConfigToUI();
-$("tgl").min = getLocalDateIso();
 
 renderMenu();
 update();

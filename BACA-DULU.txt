@@ -40,7 +40,7 @@ STRUKTUR FILE (SEMUA DI DALAM 1 FOLDER UTAMA):
 - auth.php       : Setup admin pertama, login (dengan rate limiter), cek sesi, ganti password, & logout
 - pesanan.php    : Menyimpan pesanan pembeli ke tabel `pesanan` & `detail_pesanan`, lacak status, serta update status pesanan
 - katalog.php    : Mengambil data menu dari tabel `produk`, tambah/edit menu, toggle status stok, & hapus menu
-- pengaturan.php : Pengaturan buka/tutup PO, kontak toko, dan rekening bank
+- pengaturan.php : Pengaturan buka/tutup PO dan kontak toko
 - asset/qris.jpeg: Gambar kode QRIS untuk metode pembayaran QRIS
 - README.md      : Dokumentasi proyek
 - BACA-DULU.txt  : Panduan ini

@@ -144,7 +144,7 @@ if ($method === 'POST' && empty($action)) {
         || strlen($phoneDigits) < 8 || strlen($phoneDigits) > 15
         || !in_array($cara, ['Ambil di tempat', 'Antar'], true)
         || ($cara === 'Antar' && !$alamat) || strlen($alamat) > 500
-        || !in_array($bayar, ['transfer', 'qris', 'tunai'], true)
+        || !in_array($bayar, ['qris', 'tunai'], true)
         || strlen($jadwal) > 100 || strlen($pengirimNama) > 100 || strlen($catatan) > 1000
         || $displayedTotal === false || $displayedTotal <= 0
         || !is_array($items) || !$items || count($items) > 50) {
@@ -246,7 +246,7 @@ if ($method === 'POST' && empty($action)) {
             'telp' => $telp,
             'cara' => $cara,
             'alamat' => $alamat,
-            'jadwal' => $jadwal ?: 'Segera diproses',
+            'jadwal' => $jadwal ?: 'Sesuai jadwal PO',
             'bayar' => $bayar,
             'pengirimNama' => $pengirimNama,
             'cat' => $catatan,
