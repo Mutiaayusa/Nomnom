@@ -122,7 +122,7 @@ if ($action === 'setup') {
     $password = $input['password'] ?? '';
     $confirmPassword = $input['confirm_password'] ?? '';
     $setupKey = $input['setup_key'] ?? '';
-    $expectedSetupKey = getenv('NOMNOM_ADMIN_SETUP_KEY');
+    $expectedSetupKey = getenv('RahasiKecilMenujuNomNom2026Gemilang');
 
     if (!$username || strlen($username) > 50) {
         jsonResponse(false, null, 'Username wajib diisi dan maksimal 50 karakter.', 400);
