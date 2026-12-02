@@ -2,8 +2,8 @@ NomNom - Web Pemesanan & Transaksi Online (Fullstack PHP & MySQL Database)
 
 PANDUAN MENGHUBUNGKAN KE DATABASE MYSQL (XAMPP / LARAGON):
 1. Buka XAMPP Control Panel, lalu jalankan (Start) modul Apache dan MySQL.
-2. Pindahkan atau salin folder `nomnom-web` ini ke dalam folder `htdocs` XAMPP:
-   (Misal: C:\xampp\htdocs\nomnom-web\)
+2. Pindahkan atau salin folder `Nomnom` ini ke dalam folder `htdocs` XAMPP:
+   (Misal: C:\xampp\htdocs\Nomnom\)
 3. Buka browser dan masuk ke phpMyAdmin:
    http://localhost/phpmyadmin/
 4. Buat Database Baru:
@@ -11,11 +11,16 @@ PANDUAN MENGHUBUNGKAN KE DATABASE MYSQL (XAMPP / LARAGON):
    - Klik tombol "Create / Buat".
 5. Impor Tabel Database:
    - Klik tab "Import" di phpMyAdmin.
-   - Pilih berkas `database.sql` yang ada di dalam folder nomnom-web.
+   - Pilih berkas `database.sql` yang ada di dalam folder `Nomnom`.
    - Klik "Go / Kirim".
    (Database akan otomatis terisi tabel: admin, produk, pesanan, detail_pesanan, dan pengaturan_toko. Akun admin belum dibuat.)
 6. Buka Website di Browser:
-   http://localhost/nomnom-web/
+   http://localhost/Nomnom/
+
+KONFIGURASI DATABASE OPSIONAL (ENVIRONMENT SERVER):
+- Secara default `koneksi.php` memakai host `localhost`, database `nomnom_db`, user `root`, password kosong.
+- Untuk hosting atau kredensial khusus, atur environment variable:
+  `NOMNOM_DB_HOST`, `NOMNOM_DB_NAME`, `NOMNOM_DB_USER`, `NOMNOM_DB_PASS`.
 
 SETUP ADMIN PERTAMA:
 - Di server publik, aktifkan HTTPS sebelum mengirim kunci setup atau password.
@@ -24,16 +29,18 @@ SETUP ADMIN PERTAMA:
 - Gunakan password minimal 12 karakter dan maksimal 72 byte. Akun admin pertama hanya dapat dibuat satu kali.
 - Setelah setup, login menggunakan kredensial yang Anda buat. Password disimpan sebagai hash di database.
 - Hapus `NOMNOM_ADMIN_SETUP_KEY` dari konfigurasi server setelah setup selesai.
-- Untuk instalasi lama yang masih memiliki akun admin, gunakan akun tersebut lalu ganti password melalui menu Pengaturan.
+- Untuk instalasi lama yang masih memiliki akun admin, gunakan akun tersebut lalu ganti password melalui menu Pengaturan (wajib memasukkan password saat ini).
 
 STRUKTUR FILE (SEMUA DI DALAM 1 FOLDER UTAMA):
-- index.html     : Tampilan antarmuka website, form checkout, modal struk, dan dashboard admin
-- style.css      : Styling CSS responsive, dark/light theme, progress tracking, dan print view
+- index.html     : Tampilan antarmuka website, form checkout, modal struk, lacak pesanan, dan dashboard admin
+- style.css      : Styling CSS responsive, dark/light theme, progress tracking, QRIS, dan print view
 - script.js      : Logika JavaScript yang menghubungkan frontend ke file-file PHP
-- database.sql   : Skrip struktur tabel database dan data awal (impor ke phpMyAdmin)
-- koneksi.php    : File koneksi PDO MySQL & response JSON
-- auth.php       : Setup admin pertama, login, cek sesi, ganti password, & logout
-- pesanan.php    : Menyimpan pesanan pembeli ke tabel `pesanan` & `detail_pesanan`, serta update status pesanan
+- database.sql   : Skrip struktur tabel database, indeks, dan data awal (impor ke phpMyAdmin)
+- koneksi.php    : File koneksi PDO MySQL, helper CSRF/autentikasi, & response JSON
+- auth.php       : Setup admin pertama, login (dengan rate limiter), cek sesi, ganti password, & logout
+- pesanan.php    : Menyimpan pesanan pembeli ke tabel `pesanan` & `detail_pesanan`, lacak status, serta update status pesanan
 - katalog.php    : Mengambil data menu dari tabel `produk`, tambah/edit menu, toggle status stok, & hapus menu
-- pengaturan.php : Pengaturan buka/tutup PO dan kontak toko
+- pengaturan.php : Pengaturan buka/tutup PO, kontak toko, dan rekening bank
+- asset/qris.jpeg: Gambar kode QRIS untuk metode pembayaran QRIS
+- README.md      : Dokumentasi proyek
 - BACA-DULU.txt  : Panduan ini

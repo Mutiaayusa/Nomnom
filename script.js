@@ -24,6 +24,32 @@ const DEFAULT_CONFIG = {
   ]
 };
 
+const ALLOWED_TILES = new Set([
+  "var(--tile-k)",
+  "var(--tile-b)",
+  "var(--tile-s)",
+  "var(--tile-p)"
+]);
+
+const sanitizeTile = tile => ALLOWED_TILES.has(tile) ? tile : "var(--tile-k)";
+
+function escapeHtml(val){
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getLocalDateIso(){
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 let CONFIG = { ...DEFAULT_CONFIG };
 try {
   const savedCfg = localStorage.getItem("nomnom_config");
@@ -33,6 +59,9 @@ try {
       const hadLegacyAdminConfig = Object.prototype.hasOwnProperty.call(parsedCfg, "admin");
       if(hadLegacyAdminConfig) delete parsedCfg.admin;
       CONFIG = { ...DEFAULT_CONFIG, ...parsedCfg };
+      if(!Array.isArray(CONFIG.bankAccounts) || !CONFIG.bankAccounts.length){
+        CONFIG.bankAccounts = [...DEFAULT_CONFIG.bankAccounts];
+      }
       if(hadLegacyAdminConfig) localStorage.setItem("nomnom_config", JSON.stringify(parsedCfg));
     }
   }
@@ -42,8 +71,48 @@ const saveConfig = () => {
   try { localStorage.setItem("nomnom_config", JSON.stringify(CONFIG)); } catch(e){}
 };
 
-// ====== 2. KATALOG MENU (PRODUK & PAKET) ======
-const rp = n => "Rp" + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+// ====== 2. HELPER API & KEAMANAN SESI ======
+let csrfToken = "";
+let isAdminLoggedIn = false;
+let adminSetupRequired = false;
+let adminStatusKnown = false;
+
+async function apiPost(url, payload, options = {}){
+  if(!csrfToken && !options.skipCsrfPrefetch){
+    await checkAdminSessionFromDB(false);
+  }
+  const headers = { "Content-Type": "application/json" };
+  if(csrfToken){
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: payload === undefined ? undefined : JSON.stringify(payload)
+  });
+
+  let json = {};
+  try {
+    json = await res.json();
+  } catch(e){
+    json = {};
+  }
+
+  if(json && json.data && typeof json.data.csrfToken === "string"){
+    csrfToken = json.data.csrfToken;
+  }
+
+  if(res.status === 403 && options.adminProtected && isAdminLoggedIn){
+    isAdminLoggedIn = false;
+    updateAdminUI();
+  }
+
+  return { res, json };
+}
+
+// ====== 3. KATALOG MENU (PRODUK & PAKET) ======
+const rp = n => "Rp" + Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
 const ART = {
   kimbab:`<svg viewBox="0 0 120 120" role="img" aria-label="Irisan kimbab"><circle cx="60" cy="60" r="52" fill="#173b2c"/><circle cx="60" cy="60" r="43" fill="#fbfaf5"/><circle cx="46" cy="50" r="9" fill="#f08a24"/><circle cx="72" cy="48" r="8" fill="#ffc83d"/><circle cx="60" cy="72" r="9" fill="#4c9a52"/><circle cx="76" cy="70" r="6" fill="#d92d20"/><circle cx="42" cy="72" r="5" fill="#8a5a3c"/></svg>`,
@@ -54,10 +123,15 @@ const ART = {
   default:`<svg viewBox="0 0 120 120" role="img" aria-label="Makanan"><circle cx="60" cy="60" r="45" fill="#d92d20"/><circle cx="60" cy="60" r="36" fill="#ffc83d"/><circle cx="60" cy="60" r="24" fill="#ffffff"/></svg>`
 };
 
+const ART_IMAGES = {
+  kimbab: "asset/kimbab.jpeg",
+  kebab: "asset/kebab.jpeg"
+};
+
 const DEFAULT_PRODUCTS = [
   {id:"kimbab", name:"Kimbab", tag:"Gaya Korea", price:15000, tile:"var(--tile-k)", art:"kimbab", outOfStock:false,
    desc:"Nasi gulung berbalut nori dengan isian sayur dan lauk. Dipotong rapi, enak buat camilan atau pengganti makan siang."},
-  {id:"kebab", name:"Kebab", tag:"Gaya Timur Tengah", price:13000, tile:"var(--tile-b)", art:"kebab", outOfStock:false,
+  {id:"kebab", name:"Kebab", tag:"Gaya Timur Tengah", price:15000, tile:"var(--tile-b)", art:"kebab", outOfStock:false,
    desc:"Tortilla gulung berisi daging, sayur segar, dan saus. Mengenyangkan dan gampang dibawa ke mana saja."},
   {id:"sate", name:"Sate Pusut", tag:"Khas Lombok", price:10000, tile:"var(--tile-s)", art:"sate", outOfStock:false,
    desc:"Adonan daging berbumbu dan kelapa parut yang dililit di tusuk lalu dipanggang. Gurih, harum bumbu."}
@@ -96,8 +170,8 @@ async function syncCatalogFromDB(){
     if(res.ok){
       const json = await res.json();
       if(json.success && json.data){
-        if(json.data.products && json.data.products.length) PRODUCTS = json.data.products;
-        if(json.data.pakets && json.data.pakets.length) PAKETS = json.data.pakets;
+        if(Array.isArray(json.data.products)) PRODUCTS = json.data.products;
+        if(Array.isArray(json.data.pakets)) PAKETS = json.data.pakets;
         saveCatalogLocal();
         renderMenu();
         update();
@@ -117,8 +191,12 @@ async function syncSettingsFromDB(){
       const json = await res.json();
       if(json.success && json.data){
         CONFIG = { ...CONFIG, ...json.data };
+        if(!Array.isArray(CONFIG.bankAccounts) || !CONFIG.bankAccounts.length){
+          CONFIG.bankAccounts = [...DEFAULT_CONFIG.bankAccounts];
+        }
         saveConfig();
         applyConfigToUI();
+        update();
       }
     }
   } catch(err){}
@@ -129,10 +207,10 @@ function applyConfigToUI(){
   $("poClose").textContent = CONFIG.poClose || "-";
   $("poPick").textContent = CONFIG.pickup || "-";
   $("waShow").textContent = CONFIG.contactPhone || "-";
-  $("igShow").textContent = "@" + (CONFIG.instagram || "-");
+  $("igShow").textContent = "@" + (CONFIG.instagram || "-").replace(/^@/, "");
 }
 
-// ====== 3. KERANJANG BELANJA (CART) ======
+// ====== 4. KERANJANG BELANJA (CART) ======
 const cart = {};
 try {
   const s = JSON.parse(localStorage.getItem("nomnom-cart") || "{}");
@@ -151,24 +229,28 @@ const $ = id => document.getElementById(id);
 // Render Kartu Menu
 function card(p, isPaket){
   const q = cart[p.id] || 0;
-  const artSvg = ART[p.art] || ART.default;
+  const art = ART_IMAGES[p.art]
+    ? `<img src="${ART_IMAGES[p.art]}" alt="${escapeHtml(p.name)}" loading="lazy">`
+    : (ART[p.art] || ART.default);
   const isHabis = !!p.outOfStock;
+  const safeId = escapeHtml(p.id);
+  const safeTile = sanitizeTile(p.tile);
 
   return `<article class="card${isPaket ? " paket" : ""}">
-    ${isHabis ? `<span class="badge" style="background:#71717a">Stok Habis</span>` : (isPaket && p.bonus ? `<span class="badge">${p.bonus}</span>` : "")}
+    ${isHabis ? `<span class="badge" style="background:#71717a">Stok Habis</span>` : (isPaket && p.bonus ? `<span class="badge">${escapeHtml(p.bonus)}</span>` : "")}
     <div class="tilewrap">
-      <div class="tile" style="background:${p.tile || 'var(--tile-k)'}">${artSvg}</div>
+      <div class="tile" style="background:${safeTile}">${art}</div>
     </div>
     <div class="body">
-      <span class="tag">${p.tag}</span>
-      <h3>${p.name}</h3>
-      <p>${p.desc}</p>
+      <span class="tag">${escapeHtml(p.tag)}</span>
+      <h3>${escapeHtml(p.name)}</h3>
+      <p>${escapeHtml(p.desc)}</p>
       <div class="buy">
         <span class="price rp">${rp(p.price)}</span>
-        <div data-ctl="${p.id}">
+        <div data-ctl="${safeId}">
           ${isHabis
             ? `<button class="add" disabled style="opacity:0.45;cursor:not-allowed">Habis</button>`
-            : (q ? stepper(p.id, q) : `<button class="add" data-add="${p.id}">Tambah</button>`)}
+            : (q ? stepper(p.id, q) : `<button class="add" type="button" data-add="${safeId}">Tambah</button>`)}
         </div>
       </div>
     </div>
@@ -176,10 +258,11 @@ function card(p, isPaket){
 }
 
 function stepper(id, q){
+  const safeId = escapeHtml(id);
   return `<div class="step">
-    <button type="button" data-dec="${id}" aria-label="Kurangi">&minus;</button>
-    <output aria-live="polite">${q}</output>
-    <button type="button" data-inc="${id}" aria-label="Tambah">+</button>
+    <button type="button" data-dec="${safeId}" aria-label="Kurangi">&minus;</button>
+    <output aria-live="polite">${Number(q) || 0}</output>
+    <button type="button" data-inc="${safeId}" aria-label="Tambah">+</button>
   </div>`;
 }
 
@@ -208,7 +291,7 @@ function update(){
       return;
     }
     const q = cart[id] || 0;
-    el.innerHTML = q ? stepper(id, q) : `<button class="add" data-add="${id}">Tambah</button>`;
+    el.innerHTML = q ? stepper(id, q) : `<button class="add" type="button" data-add="${escapeHtml(id)}">Tambah</button>`;
   });
 
   const items = all.filter(p => cart[p.id]);
@@ -222,7 +305,7 @@ function update(){
 
   $("lines").innerHTML = items.length
     ? items.map(p => `<div class="line">
-        <div><b>${p.name}</b><br><small class="rp">${rp(p.price)} &times; ${cart[p.id]}</small></div>
+        <div><b>${escapeHtml(p.name)}</b><br><small class="rp">${rp(p.price)} &times; ${cart[p.id]}</small></div>
         <span class="sub rp">${rp(p.price * cart[p.id])}</span>
         ${stepper(p.id, cart[p.id])}
       </div>`).join("")
@@ -269,17 +352,9 @@ function fmtDate(v){
   return `${d}/${m}/${y}`;
 }
 
-document.addEventListener("click", e => {
-  const t = e.target.closest("button");
-  if(!t) return;
-  if(t.dataset.add) changeQty(t.dataset.add, 1);
-  else if(t.dataset.inc) changeQty(t.dataset.inc, 1);
-  else if(t.dataset.dec) changeQty(t.dataset.dec, -1);
-});
-
 $("form").addEventListener("input", () => update());
 
-// ====== 4. DATABASE PESANAN (MYSQL & LOCAL SYNC) ======
+// ====== 5. DATABASE PESANAN (MYSQL & LOCAL SYNC) ======
 let ALL_ORDERS = [];
 try {
   const savedOrders = localStorage.getItem("nomnom_orders");
@@ -290,11 +365,48 @@ const saveAllOrdersLocal = () => {
   try { localStorage.setItem("nomnom_orders", JSON.stringify(ALL_ORDERS)); } catch(e){}
 };
 
+function normalizeOrder(raw){
+  if(!raw || typeof raw !== "object") return null;
+  const items = Array.isArray(raw.items) ? raw.items.map(it => ({
+    id: it.id || it.produk_id || "",
+    name: it.name || it.nama_produk || "",
+    price: Number(it.price ?? it.harga_satuan) || 0,
+    qty: Number(it.qty ?? it.jumlah) || 1,
+    subtotal: Number(it.subtotal) || 0
+  })) : [];
+
+  return {
+    id: raw.id || "",
+    dateTime: raw.dateTime || raw.created_at || "",
+    nama: raw.nama || raw.nama_pemesan || "",
+    telp: raw.telp || raw.telepon || "",
+    cara: raw.cara || raw.metode_pengiriman || "",
+    alamat: raw.alamat || raw.alamat_antar || "",
+    jadwal: raw.jadwal || "Segera diproses",
+    bayar: raw.bayar || raw.metode_pembayaran || "",
+    pengirimNama: raw.pengirimNama ?? raw.nama_pengirim ?? "",
+    cat: raw.cat ?? raw.catatan ?? "",
+    status: raw.status || "menunggu_bayar",
+    total: Number(raw.total ?? raw.total_tagihan) || 0,
+    items
+  };
+}
+
+function upsertLocalHistory(order){
+  try {
+    localStorage.setItem("nomnom-last-order", JSON.stringify(order));
+    const history = JSON.parse(localStorage.getItem("nomnom-orders-history") || "[]");
+    const filtered = history.filter(item => item && item.id !== order.id);
+    filtered.unshift(order);
+    localStorage.setItem("nomnom-orders-history", JSON.stringify(filtered.slice(0, 30)));
+  } catch(err){}
+}
+
 // Customer Submit Checkout
 $("form").addEventListener("submit", async e => {
   e.preventDefault();
   if(!CONFIG.poOpen){
-    alert("Mohon maaf, pemesanan PO saat ini sedang ditutup.");
+    showToast("Mohon maaf, pemesanan PO saat ini sedang ditutup.");
     return;
   }
 
@@ -303,7 +415,7 @@ $("form").addEventListener("submit", async e => {
   const total = items.reduce((s, p) => s + p.price * cart[p.id], 0);
   if(inOrder) return;
   if(!items.length || total <= 0){
-    alert("Keranjang kamu masih kosong. Silakan pilih menu terlebih dahulu!");
+    showToast("Keranjang kamu masih kosong. Silakan pilih menu terlebih dahulu!");
     return;
   }
 
@@ -336,8 +448,8 @@ $("form").addEventListener("submit", async e => {
   let orderData;
   try {
     const res = await fetch(API_URL.pesanan, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(orderPayload)
     });
     const json = await res.json();
@@ -345,7 +457,7 @@ $("form").addEventListener("submit", async e => {
       showToast(json.message || "Pesanan belum berhasil dikirim. Coba lagi.");
       return;
     }
-    orderData = json.data;
+    orderData = normalizeOrder(json.data);
   } catch(err){
     showToast("Tidak dapat menghubungi server. Pesanan belum dikirim; coba lagi.");
     return;
@@ -354,17 +466,11 @@ $("form").addEventListener("submit", async e => {
     update();
   }
 
-  ALL_ORDERS.unshift(orderData);
+  ALL_ORDERS = [orderData, ...ALL_ORDERS.filter(o => o.id !== orderData.id)];
   saveAllOrdersLocal();
+  upsertLocalHistory(orderData);
 
-  try {
-    localStorage.setItem("nomnom-last-order", JSON.stringify(orderData));
-    const history = JSON.parse(localStorage.getItem("nomnom-orders-history") || "[]");
-    history.unshift(orderData);
-    localStorage.setItem("nomnom-orders-history", JSON.stringify(history.slice(0, 30)));
-  } catch(err){}
-
-  renderReceipt(orderData);
+  await renderReceipt(orderData, { skipFetch: true });
 
   // Kosongkan cart
   for(const k in cart) delete cart[k];
@@ -376,31 +482,44 @@ $("form").addEventListener("submit", async e => {
   if(isAdminLoggedIn) renderAdminOrders();
 });
 
-// ====== 5. RENDER STRUK DIGITAL & TRACKING PELANGGAN ======
+// ====== 6. RENDER STRUK DIGITAL & TRACKING PELANGGAN ======
 let currentReceiptOrderId = null;
 
-async function renderReceipt(o){
+function formatStatusLabel(status){
+  const labels = {
+    menunggu_bayar: "Menunggu Pembayaran",
+    terverifikasi: "Terverifikasi",
+    dimasak: "Sedang Disiapkan",
+    siap: "Siap Diambil",
+    selesai: "Selesai",
+    batal: "Dibatalkan"
+  };
+  return labels[status] || status;
+}
+
+async function renderReceipt(rawOrder, options = {}){
+  let o = normalizeOrder(rawOrder);
+  if(!o) return false;
   currentReceiptOrderId = o.id;
 
-  // Coba ambil data status terbaru dari MySQL database via PHP
-  let status = o.status || "menunggu_bayar";
   let statusRefreshed = false;
-  try {
-    const phone = o.telp || o.telepon || "";
-    const res = await fetch(`${API_URL.pesanan}?id=${encodeURIComponent(o.id)}&telp=${encodeURIComponent(phone)}`);
-    if(res.ok){
-      const json = await res.json();
-      if(json.success && json.data){
-        status = json.data.status;
-        o.status = status;
-        statusRefreshed = true;
+  if(!options.skipFetch && o.id && o.telp){
+    try {
+      const res = await fetch(`${API_URL.pesanan}?id=${encodeURIComponent(o.id)}&telp=${encodeURIComponent(o.telp)}`);
+      if(res.ok){
+        const json = await res.json();
+        if(json.success && json.data){
+          o = normalizeOrder(json.data);
+          statusRefreshed = true;
+        }
       }
+    } catch(e){
+      const live = ALL_ORDERS.find(item => item.id === o.id);
+      if(live) o.status = live.status;
     }
-  } catch(e){
-    const live = ALL_ORDERS.find(item => item.id === o.id);
-    if(live) status = live.status;
   }
 
+  const status = o.status || "menunggu_bayar";
   updateTrackingBar(status);
 
   let bayarBadge = "";
@@ -420,26 +539,41 @@ async function renderReceipt(o){
     bayarBadge = `<span class="receipt-badge pending">Menunggu Pembayaran</span>`;
   }
 
+  const pengirimHtml = (o.pengirimNama && o.pengirimNama !== "-")
+    ? `<small style="color:var(--muted)">Pengirim: <b>${escapeHtml(o.pengirimNama)}</b></small>`
+    : "";
+
   if(o.bayar === "transfer"){
-    const accounts = CONFIG.bankAccounts.map(b => `
+    const accounts = (CONFIG.bankAccounts || DEFAULT_CONFIG.bankAccounts).map(b => `
       <div class="pay-detail-row">
-        <span><b>${b.bank}</b>: <code>${b.number}</code> (${b.holder})</span>
-        <button type="button" class="btn-copy-sm" onclick="copyText('${b.number}', this)">Salin</button>
+        <span><b>${escapeHtml(b.bank)}</b>: <code>${escapeHtml(b.number)}</code> (${escapeHtml(b.holder)})</span>
+        <button type="button" class="btn-copy-sm" data-copy="${escapeHtml(b.number)}">Salin</button>
       </div>
     `).join("");
     payDetailHtml = `
       <div class="receipt-paybox">
         <span class="receipt-section-title">Transfer Rekening Toko</span>
         ${accounts}
-        ${o.pengirimNama && o.pengirimNama !== "-" ? `<small style="color:var(--muted)">Pengirim: <b>${o.pengirimNama}</b></small>` : ""}
+        ${pengirimHtml}
         <small style="color:var(--muted)">Silakan transfer tepat sebesar <b>${rp(o.total)}</b>.</small>
+        <small style="color:var(--muted)">Status pembayaran diperbarui setelah diverifikasi oleh admin.</small>
+      </div>`;
+  } else if(o.bayar === "qris"){
+    payDetailHtml = `
+      <div class="receipt-paybox">
+        <span class="receipt-section-title">Pembayaran QRIS</span>
+        <div class="qris-box">
+          <img class="qris-img" src="asset/qris.jpeg" alt="Kode QRIS NomNom">
+          <small style="color:var(--muted)">Scan QRIS di atas dan bayar tepat sebesar <b style="color:var(--ink)">${rp(o.total)}</b>.</small>
+        </div>
+        ${pengirimHtml}
         <small style="color:var(--muted)">Status pembayaran diperbarui setelah diverifikasi oleh admin.</small>
       </div>`;
   } else if(o.bayar === "tunai"){
     payDetailHtml = `
       <div class="receipt-paybox">
-        <span class="receipt-section-title">Metode Bayar Tunai (COD)</span>
-        <p style="margin:0;font-size:.88rem">Silakan siapkan uang tunai sebesar <b>${rp(o.total)}</b> saat pengambilan di outlet atau saat kurir tiba.</p>
+        <span class="receipt-section-title">Metode Bayar Tunai di Outlet</span>
+        <p style="margin:0;font-size:.88rem">Silakan siapkan uang tunai sebesar <b>${rp(o.total)}</b> saat pengambilan pesanan di outlet NomNom.</p>
       </div>`;
   } else {
     payDetailHtml = `
@@ -452,8 +586,8 @@ async function renderReceipt(o){
   const itemsHtml = o.items.map(it => `
     <div class="receipt-item">
       <div>
-        <div class="receipt-item-title">${it.name || it.nama_produk}</div>
-        <div class="receipt-item-qty">${rp(it.price || it.harga_satuan)} &times; ${it.qty || it.jumlah}</div>
+        <div class="receipt-item-title">${escapeHtml(it.name)}</div>
+        <div class="receipt-item-qty">${rp(it.price)} &times; ${Number(it.qty) || 1}</div>
       </div>
       <div class="val rp">${rp(it.subtotal)}</div>
     </div>
@@ -462,20 +596,20 @@ async function renderReceipt(o){
   $("receiptContent").innerHTML = `
     <div class="receipt-top">
       <div>
-        <div class="receipt-id">#${o.id}</div>
-        <small style="color:var(--muted)">${o.dateTime || o.created_at}</small>
+        <div class="receipt-id">#${escapeHtml(o.id)}</div>
+        <small style="color:var(--muted)">${escapeHtml(o.dateTime)}</small>
       </div>
       <div>${bayarBadge}</div>
     </div>
 
     <div class="receipt-section">
       <span class="receipt-section-title">Data Pemesan</span>
-      <div class="receipt-row"><span class="label">Nama:</span><span class="val">${o.nama || o.nama_pemesan}</span></div>
-      <div class="receipt-row"><span class="label">No. Telp / HP:</span><span class="val">${o.telp || o.telepon}</span></div>
-      <div class="receipt-row"><span class="label">Pengiriman:</span><span class="val">${o.cara || o.metode_pengiriman}</span></div>
-      ${(o.alamat || o.alamat_antar) ? `<div class="receipt-row"><span class="label">Alamat Antar:</span><span class="val">${o.alamat || o.alamat_antar}</span></div>` : ""}
-      <div class="receipt-row"><span class="label">Jadwal:</span><span class="val">${o.jadwal}</span></div>
-      ${o.cat && o.cat !== "-" ? `<div class="receipt-row"><span class="label">Catatan:</span><span class="val">${o.cat || o.catatan}</span></div>` : ""}
+      <div class="receipt-row"><span class="label">Nama:</span><span class="val">${escapeHtml(o.nama)}</span></div>
+      <div class="receipt-row"><span class="label">No. Telp / HP:</span><span class="val">${escapeHtml(o.telp)}</span></div>
+      <div class="receipt-row"><span class="label">Pengiriman:</span><span class="val">${escapeHtml(o.cara)}</span></div>
+      ${o.alamat ? `<div class="receipt-row"><span class="label">Alamat Antar:</span><span class="val">${escapeHtml(o.alamat)}</span></div>` : ""}
+      <div class="receipt-row"><span class="label">Jadwal:</span><span class="val">${escapeHtml(o.jadwal)}</span></div>
+      ${o.cat && o.cat !== "-" ? `<div class="receipt-row"><span class="label">Catatan:</span><span class="val">${escapeHtml(o.cat)}</span></div>` : ""}
     </div>
 
     <div class="receipt-items">
@@ -485,7 +619,7 @@ async function renderReceipt(o){
 
     <div class="receipt-total">
       <span>Total Pembayaran</span>
-      <span class="rp" style="color:var(--accent)">${rp(o.total || o.total_tagihan)}</span>
+      <span class="rp" style="color:var(--accent)">${rp(o.total)}</span>
     </div>
 
     <div>${payDetailHtml}</div>
@@ -499,28 +633,37 @@ function updateTrackingBar(status){
   const s3 = $("trackStep3");
   const s4 = $("trackStep4");
 
-  if(status === "selesai"){
+  const s2Dot = s2.querySelector(".track-dot");
+  const s2Label = s2.querySelector(".track-label");
+  s2Dot.textContent = "2";
+  s2Label.textContent = "Verifikasi";
+
+  if(status === "batal"){
+    s1.className = "track-step done";
+    s2.className = "track-step cancel";
+    s2Dot.textContent = "✕";
+    s2Label.textContent = "Dibatalkan";
+    s3.className = "track-step";
+    s4.className = "track-step";
+  } else if(status === "selesai"){
     s1.className = "track-step done";
     s2.className = "track-step done";
+    s2Dot.textContent = "✓";
     s3.className = "track-step done";
     s4.className = "track-step done";
   } else if(status === "siap"){
     s1.className = "track-step done";
     s2.className = "track-step done";
+    s2Dot.textContent = "✓";
     s3.className = "track-step done";
     s4.className = "track-step active";
-  } else if(status === "dimasak"){
+  } else if(status === "dimasak" || status === "terverifikasi"){
     s1.className = "track-step done";
     s2.className = "track-step done";
-    s3.className = "track-step active";
-    s4.className = "track-step";
-  } else if(status === "terverifikasi"){
-    s1.className = "track-step done";
-    s2.className = "track-step done";
+    s2Dot.textContent = "✓";
     s3.className = "track-step active";
     s4.className = "track-step";
   } else {
-    // menunggu_bayar
     s1.className = "track-step done";
     s2.className = "track-step active";
     s3.className = "track-step";
@@ -531,20 +674,30 @@ function updateTrackingBar(status){
 // Tombol perbarui status di struk pelanggan
 $("btnRefreshTracking").addEventListener("click", async () => {
   if(!currentReceiptOrderId) return;
-  const o = ALL_ORDERS.find(item => item.id === currentReceiptOrderId) || { id: currentReceiptOrderId };
+  let o = ALL_ORDERS.find(item => item.id === currentReceiptOrderId);
+  if(!o){
+    try {
+      const history = JSON.parse(localStorage.getItem("nomnom-orders-history") || "[]");
+      o = history.find(item => item && item.id === currentReceiptOrderId);
+    } catch(e){}
+  }
+  if(!o){
+    showToast("Data pesanan tidak ditemukan untuk diperbarui.");
+    return;
+  }
   const refreshed = await renderReceipt(o);
   showToast(refreshed ? "Status pesanan diperbarui." : "Status belum dapat diperbarui. Coba lagi.");
 });
 
-window.copyText = (text, btn) => {
+function copyTextValue(text, btn){
   navigator.clipboard.writeText(text).then(()=>{
     const old = btn.textContent;
     btn.textContent = "Tersalin!";
     setTimeout(()=>btn.textContent = old, 1800);
   }).catch(()=>{
-    alert("Nomor rekening: " + text);
+    showToast("Nomor rekening: " + text);
   });
-};
+}
 
 function openOrderModal(){
   $("orderModal").hidden = false;
@@ -567,20 +720,23 @@ $("btnCloseOrderModalX").addEventListener("click", closeOrderModal);
 
 $("btnPrintReceipt").addEventListener("click", () => window.print());
 
-$("btnViewLastOrder").addEventListener("click", () => {
+$("btnViewLastOrder").addEventListener("click", async () => {
   try {
     const last = JSON.parse(localStorage.getItem("nomnom-last-order") || "null");
     if(last){
-      renderReceipt(last);
+      await renderReceipt(last);
       openOrderModal();
     }
   } catch(e){}
 });
 
-// ====== 6. RIWAYAT PESANAN SAYA ======
+// ====== 7. RIWAYAT PESANAN SAYA & LACAK PESANAN ======
 function openHistoryModal(){
   const m = $("historyModal");
   const container = $("historyListContent");
+  $("lookupError").hidden = true;
+  $("lookupError").textContent = "";
+
   let history = [];
   try {
     history = JSON.parse(localStorage.getItem("nomnom-orders-history") || "[]");
@@ -589,18 +745,19 @@ function openHistoryModal(){
   if(!history.length){
     container.innerHTML = `<p class="empty" style="text-align:center">Belum ada riwayat transaksi di browser ini.</p>`;
   } else {
-    container.innerHTML = history.map((o, idx) => {
+    container.innerHTML = history.map((raw, idx) => {
+      const o = normalizeOrder(raw);
       const live = ALL_ORDERS.find(it => it.id === o.id);
-      const st = live ? live.status : (o.status || "menunggu_bayar");
+      const st = live ? live.status : o.status;
       return `
-        <div class="history-card" onclick="viewHistoryItem(${idx})">
+        <div class="history-card" role="button" tabindex="0" data-history-idx="${idx}">
           <div class="history-card-top">
-            <span class="history-card-id">#${o.id}</span>
-            <span class="history-card-total rp">${rp(o.total || o.total_tagihan)}</span>
+            <span class="history-card-id">#${escapeHtml(o.id)}</span>
+            <span class="history-card-total rp">${rp(o.total)}</span>
           </div>
-          <div style="font-size:.85rem;color:var(--muted);display:flex;justify-content:space-between;align-items:center">
-            <span>${o.dateTime || o.created_at} &bull; ${o.cara || o.metode_pengiriman}</span>
-            <span class="pill" style="font-size:.7rem;padding:.15rem .5rem">${st}</span>
+          <div style="font-size:.85rem;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:.5rem">
+            <span>${escapeHtml(o.dateTime)} &bull; ${escapeHtml(o.cara)}</span>
+            <span class="pill" style="font-size:.7rem;padding:.15rem .5rem">${escapeHtml(formatStatusLabel(st))}</span>
           </div>
         </div>
       `;
@@ -611,16 +768,56 @@ function openHistoryModal(){
   document.body.style.overflow = "hidden";
 }
 
-window.viewHistoryItem = (idx) => {
+async function viewHistoryItem(idx){
   try {
     const history = JSON.parse(localStorage.getItem("nomnom-orders-history") || "[]");
     if(history[idx]){
       $("historyModal").hidden = true;
-      renderReceipt(history[idx]);
+      await renderReceipt(history[idx]);
       openOrderModal();
     }
   } catch(e){}
-};
+}
+
+$("trackLookupForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const orderId = $("lookupOrderId").value.trim().replace(/^#/, "");
+  const phone = $("lookupOrderPhone").value.trim();
+  const errEl = $("lookupError");
+  const btn = $("btnLookupOrder");
+
+  errEl.hidden = true;
+  if(!orderId || !phone){
+    errEl.textContent = "ID pesanan dan nomor telepon wajib diisi.";
+    errEl.hidden = false;
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Mencari pesanan...";
+  try {
+    const res = await fetch(`${API_URL.pesanan}?id=${encodeURIComponent(orderId)}&telp=${encodeURIComponent(phone)}`);
+    const json = await res.json();
+    if(!res.ok || !json.success || !json.data){
+      errEl.textContent = json.message || "Pesanan tidak ditemukan. Periksa kembali ID dan nomor telepon.";
+      errEl.hidden = false;
+      return;
+    }
+    const order = normalizeOrder(json.data);
+    ALL_ORDERS = [order, ...ALL_ORDERS.filter(o => o.id !== order.id)];
+    saveAllOrdersLocal();
+    upsertLocalHistory(order);
+    $("historyModal").hidden = true;
+    await renderReceipt(order, { skipFetch: true });
+    openOrderModal();
+  } catch(err){
+    errEl.textContent = "Tidak dapat menghubungi server. Coba lagi.";
+    errEl.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Cek Status Pesanan";
+  }
+});
 
 $("btnOpenHistory").addEventListener("click", openHistoryModal);
 $("btnCloseHistory").addEventListener("click", () => {
@@ -632,11 +829,7 @@ $("btnCloseHistoryX").addEventListener("click", () => {
   document.body.style.overflow = "";
 });
 
-// ====== 7. SISTEM ADMIN (LOGIN & MYSQL AUTH) ======
-let isAdminLoggedIn = false;
-let adminSetupRequired = false;
-let adminStatusKnown = false;
-
+// ====== 8. SISTEM ADMIN (LOGIN & MYSQL AUTH) ======
 function updateAdminUI(){
   const banner = $("adminBanner");
   banner.hidden = !isAdminLoggedIn;
@@ -675,6 +868,9 @@ async function checkAdminSessionFromDB(showError){
       throw new Error(json && json.message ? json.message : "Status admin tidak tersedia.");
     }
 
+    if(typeof json.data.csrfToken === "string"){
+      csrfToken = json.data.csrfToken;
+    }
     adminSetupRequired = !json.data.hasAdmin;
     adminStatusKnown = true;
     isAdminLoggedIn = Boolean(json.data.isLoggedIn);
@@ -695,6 +891,7 @@ async function checkAdminSessionFromDB(showError){
         : "Tidak dapat memeriksa status server. Coba lagi.";
       $("loginError").textContent = msg;
       $("loginError").hidden = false;
+      $("adminLoginSubmit").disabled = false;
     }
   }
 }
@@ -749,17 +946,12 @@ $("adminLoginForm").addEventListener("submit", async e => {
   }
 
   try {
-    const res = await fetch(`${API_URL.auth}?action=${setupMode ? "setup" : "login"}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: u,
-        password: p,
-        confirm_password: $("adminPassConfirm").value,
-        setup_key: $("adminSetupKey").value
-      })
+    const { res, json } = await apiPost(`${API_URL.auth}?action=${setupMode ? "setup" : "login"}`, {
+      username: u,
+      password: p,
+      confirm_password: $("adminPassConfirm").value,
+      setup_key: $("adminSetupKey").value
     });
-    const json = await res.json();
     if(!res.ok || !json.success){
       if(setupMode && res.status === 409) await checkAdminSessionFromDB(false);
       loginError.textContent = json.message || "Login admin gagal.";
@@ -783,8 +975,7 @@ $("adminLoginForm").addEventListener("submit", async e => {
 // Logout Admin
 $("btnAdminLogout").addEventListener("click", async () => {
   try {
-    const res = await fetch(`${API_URL.auth}?action=logout`, { method: 'POST' });
-    const json = await res.json();
+    const { res, json } = await apiPost(`${API_URL.auth}?action=logout`);
     if(!res.ok || !json.success){
       showToast(json.message || "Gagal mengakhiri sesi admin.");
       return;
@@ -799,7 +990,7 @@ $("btnAdminLogout").addEventListener("click", async () => {
   showToast("Anda telah keluar dari mode admin.");
 });
 
-// ====== 8. DASHBOARD ADMIN (KELOLA PESANAN & KATALOG) ======
+// ====== 9. DASHBOARD ADMIN (KELOLA PESANAN & KATALOG) ======
 let currentOrderFilter = "all";
 
 async function openAdminDashboard(){
@@ -841,29 +1032,17 @@ tabBtns.forEach(({ btn, pane }) => {
 async function fetchAdminOrdersFromDB(){
   try {
     const res = await fetch(`${API_URL.pesanan}?action=admin_all`);
+    if(res.status === 403){
+      isAdminLoggedIn = false;
+      updateAdminUI();
+      closeAdminDashboard();
+      showToast("Sesi admin berakhir. Silakan login kembali.");
+      return;
+    }
     if(res.ok){
       const json = await res.json();
       if(json.success && Array.isArray(json.data)){
-        ALL_ORDERS = json.data.map(o => ({
-          id: o.id,
-          dateTime: o.created_at,
-          nama: o.nama_pemesan,
-          telp: o.telepon,
-          cara: o.metode_pengiriman,
-          alamat: o.alamat_antar || "",
-          jadwal: o.jadwal || "",
-          bayar: o.metode_pembayaran,
-          pengirimNama: o.nama_pengirim || "-",
-          cat: o.catatan || "-",
-          status: o.status,
-          total: parseInt(o.total_tagihan) || 0,
-          items: (o.items || []).map(it => ({
-            name: it.nama_produk,
-            price: parseInt(it.harga_satuan) || 0,
-            qty: parseInt(it.jumlah) || 1,
-            subtotal: parseInt(it.subtotal) || 0
-          }))
-        }));
+        ALL_ORDERS = json.data.map(normalizeOrder).filter(Boolean);
         saveAllOrdersLocal();
       }
     }
@@ -888,6 +1067,7 @@ function renderAdminOrders(){
   const countCook = ALL_ORDERS.filter(o => o.status === "dimasak").length;
   const countReady = ALL_ORDERS.filter(o => o.status === "siap").length;
   const countDone = ALL_ORDERS.filter(o => o.status === "selesai").length;
+  const countCancel = ALL_ORDERS.filter(o => o.status === "batal").length;
 
   $("countAll").textContent = countAll;
   $("countWait").textContent = countWait;
@@ -895,6 +1075,7 @@ function renderAdminOrders(){
   $("countCook").textContent = countCook;
   $("countReady").textContent = countReady;
   $("countDone").textContent = countDone;
+  if($("countCancel")) $("countCancel").textContent = countCancel;
   $("orderCountPill").textContent = countAll;
 
   let filtered = ALL_ORDERS;
@@ -908,7 +1089,9 @@ function renderAdminOrders(){
   }
 
   container.innerHTML = filtered.map(o => {
-    const itemsText = o.items.map(it => `${it.name} (${it.qty}x)`).join(", ");
+    const safeId = escapeHtml(o.id);
+    const telHref = encodeURIComponent(String(o.telp || "").replace(/[^0-9+]/g, ""));
+    const itemsText = o.items.map(it => `${escapeHtml(it.name)} (${Number(it.qty) || 1}x)`).join(", ");
     let statusBadge = "";
     if(o.status === "selesai") statusBadge = `<span class="receipt-badge done">Selesai</span>`;
     else if(o.status === "siap") statusBadge = `<span class="receipt-badge ready">Siap Diantar/Ambil</span>`;
@@ -917,38 +1100,43 @@ function renderAdminOrders(){
     else if(o.status === "batal") statusBadge = `<span class="receipt-badge cancel">Dibatalkan</span>`;
     else statusBadge = `<span class="receipt-badge pending">Menunggu Bayar</span>`;
 
+    const senderInfo = (o.bayar !== "tunai" && o.pengirimNama && o.pengirimNama !== "-")
+      ? `<div><b>Pengirim:</b> ${escapeHtml(o.pengirimNama)}</div>`
+      : "";
+
     return `
       <div class="admin-order-card">
         <div class="admin-order-header">
           <div>
-            <b style="font-family:monospace;font-size:1.05rem;color:var(--accent)">#${o.id}</b>
-            <span style="color:var(--muted);font-size:.82rem;margin-left:.4rem">${o.dateTime}</span>
+            <b style="font-family:monospace;font-size:1.05rem;color:var(--accent)">#${safeId}</b>
+            <span style="color:var(--muted);font-size:.82rem;margin-left:.4rem">${escapeHtml(o.dateTime)}</span>
           </div>
           <div>${statusBadge}</div>
         </div>
 
         <div class="admin-order-details">
           <div>
-            <div><b>Pemesan:</b> ${o.nama} (<a href="tel:${o.telp}" style="text-decoration:underline;color:var(--ink)">${o.telp}</a>)</div>
-            <div><b>Metode:</b> ${o.cara} ${o.alamat ? `&bull; <i>${o.alamat}</i>` : ""}</div>
-            <div><b>Jadwal:</b> ${o.jadwal}</div>
+            <div><b>Pemesan:</b> ${escapeHtml(o.nama)} (<a href="tel:${telHref}" style="text-decoration:underline;color:var(--ink)">${escapeHtml(o.telp)}</a>)</div>
+            <div><b>Metode:</b> ${escapeHtml(o.cara)} ${o.alamat ? `&bull; <i>${escapeHtml(o.alamat)}</i>` : ""}</div>
+            <div><b>Jadwal:</b> ${escapeHtml(o.jadwal)}</div>
           </div>
           <div>
             <div><b>Menu:</b> ${itemsText}</div>
-            <div><b>Total Tagihan:</b> <b class="rp" style="color:var(--accent)">${rp(o.total)}</b> (${o.bayar.toUpperCase()})</div>
-            ${o.cat && o.cat !== "-" ? `<div><b>Catatan:</b> ${o.cat}</div>` : ""}
+            <div><b>Total Tagihan:</b> <b class="rp" style="color:var(--accent)">${rp(o.total)}</b> (${escapeHtml(o.bayar.toUpperCase())})</div>
+            ${senderInfo}
+            ${o.cat && o.cat !== "-" ? `<div><b>Catatan:</b> ${escapeHtml(o.cat)}</div>` : ""}
           </div>
         </div>
 
         <div class="admin-order-actions">
           <div class="admin-action-btn-group">
-            ${o.status === "menunggu_bayar" ? `<button type="button" class="btn-action-status success" onclick="adminSetStatus('${o.id}', 'terverifikasi')">✓ Verifikasi Pembayaran</button>` : ""}
-            ${o.status === "terverifikasi" ? `<button type="button" class="btn-action-status" onclick="adminSetStatus('${o.id}', 'dimasak')">🍳 Mulai Masak / Dapur</button>` : ""}
-            ${o.status === "dimasak" ? `<button type="button" class="btn-action-status ready" onclick="adminSetStatus('${o.id}', 'siap')">🛵 Siap Diambil/Antar</button>` : ""}
-            ${o.status === "siap" ? `<button type="button" class="btn-action-status success" onclick="adminSetStatus('${o.id}', 'selesai')">🎉 Selesaikan Pesanan</button>` : ""}
-            ${o.status !== "selesai" && o.status !== "batal" ? `<button type="button" class="btn-action-status danger" onclick="adminSetStatus('${o.id}', 'batal')">Batalkan</button>` : ""}
+            ${o.status === "menunggu_bayar" ? `<button type="button" class="btn-action-status success" data-order-id="${safeId}" data-next-status="terverifikasi">✓ Verifikasi Pembayaran</button>` : ""}
+            ${o.status === "terverifikasi" ? `<button type="button" class="btn-action-status" data-order-id="${safeId}" data-next-status="dimasak">🍳 Mulai Masak / Dapur</button>` : ""}
+            ${o.status === "dimasak" ? `<button type="button" class="btn-action-status ready" data-order-id="${safeId}" data-next-status="siap">🛵 Siap Diambil/Antar</button>` : ""}
+            ${o.status === "siap" ? `<button type="button" class="btn-action-status success" data-order-id="${safeId}" data-next-status="selesai">🎉 Selesaikan Pesanan</button>` : ""}
+            ${o.status !== "selesai" && o.status !== "batal" ? `<button type="button" class="btn-action-status danger" data-order-id="${safeId}" data-next-status="batal">Batalkan</button>` : ""}
           </div>
-          <button type="button" class="btn-action-status" onclick="adminViewReceipt('${o.id}')">Lihat Struk</button>
+          <button type="button" class="btn-action-status" data-view-receipt="${safeId}">Lihat Struk</button>
         </div>
       </div>
     `;
@@ -956,14 +1144,12 @@ function renderAdminOrders(){
 }
 
 // Update status pesanan ke Database MySQL & Local
-window.adminSetStatus = async (orderId, newStatus) => {
+async function adminSetStatus(orderId, newStatus){
   try {
-    const res = await fetch(`${API_URL.pesanan}?action=update_status`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ order_id: orderId, status: newStatus })
-    });
-    const json = await res.json();
+    const { res, json } = await apiPost(`${API_URL.pesanan}?action=update_status`, {
+      order_id: orderId,
+      status: newStatus
+    }, { adminProtected: true });
     if(!res.ok || !json.success){
       showToast(json.message || "Status pesanan gagal diperbarui.");
       return;
@@ -978,18 +1164,18 @@ window.adminSetStatus = async (orderId, newStatus) => {
     o.status = newStatus;
     saveAllOrdersLocal();
     renderAdminOrders();
-    showToast(`Status pesanan #${orderId} diubah menjadi: ${newStatus}`);
-    if(currentReceiptOrderId === orderId) renderReceipt(o);
+    showToast(`Status pesanan #${orderId} diubah menjadi: ${formatStatusLabel(newStatus)}`);
+    if(currentReceiptOrderId === orderId) renderReceipt(o, { skipFetch: true });
   }
-};
+}
 
-window.adminViewReceipt = (orderId) => {
+function adminViewReceipt(orderId){
   const o = ALL_ORDERS.find(it => it.id === orderId);
   if(o){
-    renderReceipt(o);
+    renderReceipt(o, { skipFetch: true });
     openOrderModal();
   }
-};
+}
 
 // --- Tab 2: Kelola Katalog Menu ---
 function renderAdminCatalogList(){
@@ -997,24 +1183,26 @@ function renderAdminCatalogList(){
   const all = getAllCatalog();
 
   container.innerHTML = all.map(p => {
+    const safeId = escapeHtml(p.id);
+    const isPaket = p.isPaket || PAKETS.some(x => x.id === p.id);
     return `
       <div class="admin-catalog-card">
         <div class="admin-cat-top">
           <div>
-            <b>${p.name}</b> <small>(${p.isPaket || PAKETS.some(x=>x.id===p.id) ? "Paket" : "Satuan"})</small>
-            <div style="font-size:.82rem;color:var(--muted)">Tag: ${p.tag} &bull; <b class="rp">${rp(p.price)}</b></div>
+            <b>${escapeHtml(p.name)}</b> <small>(${isPaket ? "Paket" : "Satuan"})</small>
+            <div style="font-size:.82rem;color:var(--muted)">Tag: ${escapeHtml(p.tag)} &bull; <b class="rp">${rp(p.price)}</b></div>
           </div>
-          <span class="pill" style="font-size:.72rem;background:${p.outOfStock ? '#71717a' : 'var(--sun)'};color:${p.outOfStock ? '#fff' : '#2b1715'}">
+          <span class="pill" style="font-size:.72rem;background:${p.outOfStock ? "#71717a" : "var(--sun)"};color:${p.outOfStock ? "#fff" : "#2b1715"}">
             ${p.outOfStock ? "Habis" : "Tersedia"}
           </span>
         </div>
-        <p style="font-size:.82rem;color:var(--muted);line-height:1.4">${p.desc}</p>
+        <p style="font-size:.82rem;color:var(--muted);line-height:1.4">${escapeHtml(p.desc)}</p>
         <div class="admin-catalog-actions">
-          <button type="button" class="btn-action-status" onclick="toggleStockStatus('${p.id}')">
+          <button type="button" class="btn-action-status" data-toggle-stock="${safeId}">
             ${p.outOfStock ? "Tandai Tersedia" : "Tandai Habis"}
           </button>
-          <button type="button" class="btn-action-status" onclick="editCatalogItem('${p.id}')">Edit</button>
-          <button type="button" class="btn-action-status danger" onclick="deleteCatalogItem('${p.id}')">Hapus</button>
+          <button type="button" class="btn-action-status" data-edit-cat="${safeId}">Edit</button>
+          <button type="button" class="btn-action-status danger" data-delete-cat="${safeId}">Hapus</button>
         </div>
       </div>
     `;
@@ -1022,29 +1210,30 @@ function renderAdminCatalogList(){
 }
 
 // Toggle status stok ke Database MySQL
-window.toggleStockStatus = async (id) => {
-  const prod = PRODUCTS.find(p => p.id === id);
-  const paket = PAKETS.find(p => p.id === id);
-  const target = prod || paket;
-  if(target){
-    try {
-      await fetch(`${API_URL.katalog}?action=toggle_stock`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: id })
-      });
-    } catch(e){}
+async function toggleStockStatus(id){
+  const target = PRODUCTS.find(p => p.id === id) || PAKETS.find(p => p.id === id);
+  if(!target) return;
 
-    target.outOfStock = !target.outOfStock;
-    saveCatalogLocal();
-    renderMenu();
-    update();
-    renderAdminCatalogList();
-    showToast(`Status stok "${target.name}" diubah ke: ${target.outOfStock ? 'Habis' : 'Tersedia'}`);
+  try {
+    const { res, json } = await apiPost(`${API_URL.katalog}?action=toggle_stock`, { id }, { adminProtected: true });
+    if(!res.ok || !json.success || !json.data){
+      showToast(json.message || "Gagal mengubah status stok di server.");
+      return;
+    }
+    target.outOfStock = Boolean(json.data.outOfStock);
+  } catch(e){
+    showToast("Tidak dapat menghubungi server untuk mengubah stok.");
+    return;
   }
-};
 
-window.editCatalogItem = (id) => {
+  saveCatalogLocal();
+  renderMenu();
+  update();
+  renderAdminCatalogList();
+  showToast(`Status stok "${target.name}" diubah ke: ${target.outOfStock ? "Habis" : "Tersedia"}`);
+}
+
+function editCatalogItem(id){
   const prod = PRODUCTS.find(p => p.id === id);
   const paket = PAKETS.find(p => p.id === id);
   const target = prod || paket;
@@ -1056,13 +1245,13 @@ window.editCatalogItem = (id) => {
   $("prodPrice").value = target.price;
   $("prodType").value = (paket || target.isPaket) ? "paket" : "satuan";
   $("prodDesc").value = target.desc;
-  $("prodColor").value = target.tile || "var(--tile-k)";
+  $("prodColor").value = sanitizeTile(target.tile);
   $("prodBonus").value = target.bonus || "";
 
   $("catEditorTitle").textContent = `Edit Menu: ${target.name}`;
   $("btnCancelEditProd").style.display = "inline-flex";
   $("catalogForm").scrollIntoView({ behavior: "smooth" });
-};
+}
 
 $("btnCancelEditProd").addEventListener("click", () => {
   resetCatalogForm();
@@ -1081,63 +1270,32 @@ $("catalogForm").addEventListener("submit", async e => {
   const id = $("editProdId").value.trim();
   const name = $("prodName").value.trim();
   const tag = $("prodTag").value.trim();
-  const price = parseInt($("prodPrice").value) || 0;
+  const price = parseInt($("prodPrice").value, 10) || 0;
   const type = $("prodType").value;
   const desc = $("prodDesc").value.trim();
-  const tile = $("prodColor").value;
+  const tile = sanitizeTile($("prodColor").value);
   const bonus = $("prodBonus").value.trim();
 
-  const payload = {
-    id: id,
-    name: name,
-    tag: tag,
-    price: price,
-    type: type,
-    desc: desc,
-    tile: tile,
-    bonus: bonus
-  };
-
+  const payload = { id, name, tag, price, type, desc, tile, bonus };
+  let savedItem;
   try {
-    await fetch(`${API_URL.katalog}?action=save`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-  } catch(e){}
-
-  if(id){
-    let target = PRODUCTS.find(p => p.id === id) || PAKETS.find(p => p.id === id);
-    if(target){
-      target.name = name;
-      target.tag = tag;
-      target.price = price;
-      target.desc = desc;
-      target.tile = tile;
-      if(bonus) target.bonus = bonus;
-      showToast(`Menu "${name}" berhasil diperbarui!`);
+    const { res, json } = await apiPost(`${API_URL.katalog}?action=save`, payload, { adminProtected: true });
+    if(!res.ok || !json.success || !json.data){
+      showToast(json.message || "Gagal menyimpan menu ke database.");
+      return;
     }
+    savedItem = json.data;
+  } catch(err){
+    showToast("Tidak dapat menghubungi server untuk menyimpan menu.");
+    return;
+  }
+
+  PRODUCTS = PRODUCTS.filter(p => p.id !== savedItem.id);
+  PAKETS = PAKETS.filter(p => p.id !== savedItem.id);
+  if(savedItem.isPaket){
+    PAKETS.push(savedItem);
   } else {
-    const newId = "m_" + Date.now().toString(36);
-    const newProd = {
-      id: newId,
-      name: name,
-      tag: tag,
-      price: price,
-      tile: tile,
-      art: "default",
-      desc: desc,
-      outOfStock: false
-    };
-
-    if(type === "paket"){
-      newProd.isPaket = true;
-      if(bonus) newProd.bonus = bonus;
-      PAKETS.push(newProd);
-    } else {
-      PRODUCTS.push(newProd);
-    }
-    showToast(`Menu baru "${name}" berhasil ditambahkan!`);
+    PRODUCTS.push(savedItem);
   }
 
   saveCatalogLocal();
@@ -1145,19 +1303,23 @@ $("catalogForm").addEventListener("submit", async e => {
   update();
   renderAdminCatalogList();
   resetCatalogForm();
+  showToast(id ? `Menu "${savedItem.name}" berhasil diperbarui!` : `Menu baru "${savedItem.name}" berhasil ditambahkan!`);
 });
 
 // Hapus menu dari Database MySQL
-window.deleteCatalogItem = async (id) => {
+async function deleteCatalogItem(id){
   if(!confirm("Yakin ingin menghapus menu ini dari database?")) return;
 
   try {
-    await fetch(`${API_URL.katalog}?action=delete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: id })
-    });
-  } catch(e){}
+    const { res, json } = await apiPost(`${API_URL.katalog}?action=delete`, { id }, { adminProtected: true });
+    if(!res.ok || !json.success){
+      showToast(json.message || "Gagal menghapus menu dari database.");
+      return;
+    }
+  } catch(e){
+    showToast("Tidak dapat menghubungi server untuk menghapus menu.");
+    return;
+  }
 
   PRODUCTS = PRODUCTS.filter(p => p.id !== id);
   PAKETS = PAKETS.filter(p => p.id !== id);
@@ -1168,9 +1330,37 @@ window.deleteCatalogItem = async (id) => {
   update();
   renderAdminCatalogList();
   showToast("Menu berhasil dihapus dari database.");
-};
+}
 
 // --- Tab 3: Pengaturan PO & Toko ---
+function createBankEditorRow(acc = { bank: "", number: "", holder: "" }){
+  const row = document.createElement("div");
+  row.className = "bank-editor-row";
+  row.innerHTML = `
+    <input type="text" class="cfg-bank-name" placeholder="Nama Bank (BCA)" maxlength="40" value="${escapeHtml(acc.bank)}">
+    <input type="text" class="cfg-bank-num" placeholder="No. Rekening" maxlength="40" value="${escapeHtml(acc.number)}">
+    <input type="text" class="cfg-bank-holder" placeholder="Atas Nama" maxlength="80" value="${escapeHtml(acc.holder)}">
+    <button type="button" class="btn-action-status danger" data-remove-bank-row title="Hapus rekening">Hapus</button>
+  `;
+  return row;
+}
+
+function renderBankAccountsEditor(accounts){
+  const list = $("cfgBankAccountsList");
+  list.innerHTML = "";
+  const items = Array.isArray(accounts) && accounts.length ? accounts : DEFAULT_CONFIG.bankAccounts;
+  items.forEach(acc => list.appendChild(createBankEditorRow(acc)));
+}
+
+$("btnAddBankRow").addEventListener("click", () => {
+  const list = $("cfgBankAccountsList");
+  if(list.children.length >= 10){
+    showToast("Maksimal 10 rekening bank.");
+    return;
+  }
+  list.appendChild(createBankEditorRow());
+});
+
 function loadStoreSettingsIntoForm(){
   $("cfgPoOpen").checked = !!CONFIG.poOpen;
   $("cfgPoOpenLabel").textContent = CONFIG.poOpen ? "Buka (Pelanggan bisa memesan)" : "Tutup (Pemesanan dinonaktifkan)";
@@ -1178,7 +1368,10 @@ function loadStoreSettingsIntoForm(){
   $("cfgPickup").value = CONFIG.pickup || "";
   $("cfgPhone").value = CONFIG.contactPhone || "";
   $("cfgInstagram").value = CONFIG.instagram || "";
+  renderBankAccountsEditor(CONFIG.bankAccounts);
+  $("cfgCurrentPass").value = "";
   $("cfgNewPass").value = "";
+  $("cfgNewPassConfirm").value = "";
 }
 
 $("cfgPoOpen").addEventListener("change", e => {
@@ -1188,48 +1381,124 @@ $("cfgPoOpen").addEventListener("change", e => {
 // Simpan Pengaturan Toko ke Database MySQL
 $("storeSettingsForm").addEventListener("submit", async e => {
   e.preventDefault();
-  CONFIG.poOpen = $("cfgPoOpen").checked;
-  CONFIG.poClose = $("cfgPoClose").value.trim();
-  CONFIG.pickup = $("cfgPickup").value.trim();
-  CONFIG.contactPhone = $("cfgPhone").value.trim();
-  CONFIG.instagram = $("cfgInstagram").value.trim();
+  const bankAccounts = [];
+  $("cfgBankAccountsList").querySelectorAll(".bank-editor-row").forEach(row => {
+    const bank = row.querySelector(".cfg-bank-name").value.trim();
+    const number = row.querySelector(".cfg-bank-num").value.trim();
+    const holder = row.querySelector(".cfg-bank-holder").value.trim();
+    if(bank && number){
+      bankAccounts.push({ bank, number, holder: holder || "NomNom Official" });
+    }
+  });
+
+  const nextConfig = {
+    poOpen: $("cfgPoOpen").checked,
+    poClose: $("cfgPoClose").value.trim(),
+    pickup: $("cfgPickup").value.trim(),
+    contactPhone: $("cfgPhone").value.trim(),
+    instagram: $("cfgInstagram").value.trim().replace(/^@/, ""),
+    bankAccounts: bankAccounts.length ? bankAccounts : [...DEFAULT_CONFIG.bankAccounts]
+  };
 
   try {
-    await fetch(API_URL.pengaturan, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(CONFIG)
-    });
-  } catch(e){}
-
-  const newPass = $("cfgNewPass").value;
-  let passwordMessage = "";
-  if(newPass){
-    try {
-      const res = await fetch(`${API_URL.auth}?action=change_password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ new_password: newPass })
-      });
-      const json = await res.json();
-      if(!res.ok || !json.success){
-        passwordMessage = json.message || "Gagal mengganti password admin.";
-      } else {
-        $("cfgNewPass").value = "";
-        passwordMessage = "Password admin berhasil diubah.";
-      }
-    } catch(e){
-      passwordMessage = "Tidak dapat menghubungi server untuk mengganti password.";
+    const { res, json } = await apiPost(API_URL.pengaturan, nextConfig, { adminProtected: true });
+    if(!res.ok || !json.success){
+      showToast(json.message || "Gagal menyimpan pengaturan toko.");
+      return;
     }
+    if(json.data){
+      CONFIG = { ...CONFIG, ...json.data };
+    } else {
+      CONFIG = { ...CONFIG, ...nextConfig };
+    }
+  } catch(err){
+    showToast("Tidak dapat menghubungi server untuk menyimpan pengaturan.");
+    return;
   }
 
   saveConfig();
   applyConfigToUI();
   update();
+
+  const currentPass = $("cfgCurrentPass").value;
+  const newPass = $("cfgNewPass").value;
+  const confirmPass = $("cfgNewPassConfirm").value;
+  let passwordMessage = "";
+
+  if(newPass || confirmPass){
+    if(!currentPass){
+      showToast("Pengaturan disimpan, tetapi password saat ini wajib diisi untuk mengganti password.");
+      return;
+    }
+    if(newPass !== confirmPass){
+      showToast("Pengaturan disimpan, tetapi konfirmasi password baru tidak cocok.");
+      return;
+    }
+    try {
+      const { res, json } = await apiPost(`${API_URL.auth}?action=change_password`, {
+        current_password: currentPass,
+        new_password: newPass,
+        confirm_password: confirmPass
+      }, { adminProtected: true });
+      if(!res.ok || !json.success){
+        passwordMessage = json.message || "Gagal mengganti password admin.";
+      } else {
+        $("cfgCurrentPass").value = "";
+        $("cfgNewPass").value = "";
+        $("cfgNewPassConfirm").value = "";
+        passwordMessage = "Pengaturan toko & password admin berhasil diperbarui.";
+      }
+    } catch(err){
+      passwordMessage = "Pengaturan disimpan, tetapi gagal menghubungi server untuk mengganti password.";
+    }
+  }
+
   showToast(passwordMessage || "Pengaturan toko berhasil disimpan ke database!");
 });
 
-// ====== 9. TOAST NOTIFICATION ======
+// ====== 10. EVENT DELEGATION TERPUSAT ======
+document.addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if(btn){
+    if(btn.dataset.add) return changeQty(btn.dataset.add, 1);
+    if(btn.dataset.inc) return changeQty(btn.dataset.inc, 1);
+    if(btn.dataset.dec) return changeQty(btn.dataset.dec, -1);
+    if(btn.dataset.copy !== undefined) return copyTextValue(btn.dataset.copy, btn);
+    if(btn.dataset.orderId && btn.dataset.nextStatus) return adminSetStatus(btn.dataset.orderId, btn.dataset.nextStatus);
+    if(btn.dataset.viewReceipt) return adminViewReceipt(btn.dataset.viewReceipt);
+    if(btn.dataset.toggleStock) return toggleStockStatus(btn.dataset.toggleStock);
+    if(btn.dataset.editCat) return editCatalogItem(btn.dataset.editCat);
+    if(btn.dataset.deleteCat) return deleteCatalogItem(btn.dataset.deleteCat);
+    if(btn.hasAttribute("data-remove-bank-row")){
+      const row = btn.closest(".bank-editor-row");
+      const list = $("cfgBankAccountsList");
+      if(row && list && list.children.length > 1){
+        row.remove();
+      } else {
+        showToast("Minimal harus ada satu rekening bank.");
+      }
+      return;
+    }
+  }
+
+  const historyCard = e.target.closest("[data-history-idx]");
+  if(historyCard){
+    const idx = parseInt(historyCard.dataset.historyIdx, 10);
+    if(!Number.isNaN(idx)) viewHistoryItem(idx);
+  }
+});
+
+document.addEventListener("keydown", e => {
+  if(e.key !== "Enter" && e.key !== " ") return;
+  const historyCard = e.target.closest("[data-history-idx]");
+  if(historyCard){
+    e.preventDefault();
+    const idx = parseInt(historyCard.dataset.historyIdx, 10);
+    if(!Number.isNaN(idx)) viewHistoryItem(idx);
+  }
+});
+
+// ====== 11. TOAST NOTIFICATION ======
 function showToast(msg){
   const old = document.querySelector(".toast-notice");
   if(old) old.remove();
@@ -1253,7 +1522,7 @@ new IntersectionObserver(es => {
 },{ threshold: .12 }).observe($("pesan"));
 
 applyConfigToUI();
-$("tgl").min = new Date().toISOString().slice(0,10);
+$("tgl").min = getLocalDateIso();
 
 renderMenu();
 update();

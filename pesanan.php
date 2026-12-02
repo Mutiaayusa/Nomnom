@@ -4,27 +4,38 @@ require_once __DIR__ . '/koneksi.php';
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
 $input = getJsonInput();
+$allowedStatus = ['menunggu_bayar', 'terverifikasi', 'dimasak', 'siap', 'selesai', 'batal'];
 
 // ========================================================
 // 1. GET: MENGAMBIL DATA PESANAN
 // ========================================================
 if ($method === 'GET') {
-    // Ambil 1 pesanan berdasarkan ID (untuk Struk & Tracking)
+    // Ambil 1 pesanan berdasarkan ID + telepon (untuk Struk & Tracking)
     if (!empty($_GET['id'])) {
         if (!is_string($_GET['id'])) {
             jsonResponse(false, null, 'ID pesanan tidak valid.', 400);
         }
-        $id = trim($_GET['id']);
+        $id = ltrim(trim($_GET['id']), '#');
         $telp = $_GET['telp'] ?? '';
         if (!is_string($telp) || trim($telp) === '') {
             jsonResponse(false, null, 'Nomor telepon dan ID pesanan wajib diisi.', 400);
         }
 
-        $stmt = $pdo->prepare('SELECT * FROM `pesanan` WHERE `id` = ? AND `telepon` = ? LIMIT 1');
-        $stmt->execute([$id, trim($telp)]);
+        $inputDigits = preg_replace('/\D+/', '', $telp);
+        if (strlen($inputDigits) < 8) {
+            jsonResponse(false, null, 'Nomor telepon tidak valid.', 400);
+        }
+
+        $stmt = $pdo->prepare('SELECT * FROM `pesanan` WHERE `id` = ? LIMIT 1');
+        $stmt->execute([$id]);
         $order = $stmt->fetch();
 
         if (!$order) {
+            jsonResponse(false, null, 'Pesanan tidak ditemukan', 404);
+        }
+
+        $storedDigits = preg_replace('/\D+/', '', (string)$order['telepon']);
+        if ($storedDigits === '' || !hash_equals($storedDigits, $inputDigits)) {
             jsonResponse(false, null, 'Pesanan tidak ditemukan', 404);
         }
 
@@ -47,6 +58,9 @@ if ($method === 'GET') {
         $params = [];
 
         if ($statusFilter && $statusFilter !== 'all') {
+            if (!in_array($statusFilter, $allowedStatus, true)) {
+                jsonResponse(false, null, 'Filter status tidak valid.', 400);
+            }
             $sql .= ' WHERE `status` = ?';
             $params[] = $statusFilter;
         }
@@ -56,11 +70,19 @@ if ($method === 'GET') {
         $stmt->execute($params);
         $orders = $stmt->fetchAll();
 
-        // Lampirkan items untuk tiap pesanan
-        foreach ($orders as &$ord) {
-            $stmtItems = $pdo->prepare('SELECT * FROM `detail_pesanan` WHERE `pesanan_id` = ?');
-            $stmtItems->execute([$ord['id']]);
-            $ord['items'] = $stmtItems->fetchAll();
+        if ($orders) {
+            $orderIds = array_column($orders, 'id');
+            $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
+            $stmtItems = $pdo->prepare("SELECT * FROM `detail_pesanan` WHERE `pesanan_id` IN ({$placeholders})");
+            $stmtItems->execute($orderIds);
+            $itemsByOrder = [];
+            foreach ($stmtItems->fetchAll() as $itemRow) {
+                $itemsByOrder[$itemRow['pesanan_id']][] = $itemRow;
+            }
+            foreach ($orders as &$ord) {
+                $ord['items'] = $itemsByOrder[$ord['id']] ?? [];
+            }
+            unset($ord);
         }
 
         jsonResponse(true, $orders);
@@ -104,7 +126,8 @@ if ($method === 'POST' && empty($action)) {
         || strlen($phoneDigits) < 8 || strlen($phoneDigits) > 15
         || !in_array($cara, ['Ambil di tempat', 'Antar'], true)
         || ($cara === 'Antar' && !$alamat)
-        || !in_array($bayar, ['transfer', 'tunai'], true)
+        || !in_array($bayar, ['transfer', 'qris', 'tunai'], true)
+        || strlen($jadwal) > 100 || strlen($pengirimNama) > 100 || strlen($catatan) > 1000
         || $displayedTotal === false || $displayedTotal <= 0
         || !is_array($items) || !$items || count($items) > 50) {
         jsonResponse(false, null, 'Data formulir pesanan tidak lengkap!', 400);
@@ -224,9 +247,7 @@ if ($method === 'POST' && empty($action)) {
 
 // Status pembayaran dan pemrosesan hanya dapat diubah admin.
 if ($method === 'POST' && $action === 'update_status') {
-    if (empty($_SESSION['admin_logged'])) {
-        jsonResponse(false, null, 'Akses ditolak, silakan login admin.', 403);
-    }
+    requireAdminAuth();
 
     $orderIdInput = $input['order_id'] ?? '';
     $statusInput = $input['status'] ?? '';
@@ -237,10 +258,14 @@ if ($method === 'POST' && $action === 'update_status') {
     $orderId = trim($orderIdInput);
     $newStatus = trim($statusInput);
 
-    $allowedStatus = ['menunggu_bayar', 'terverifikasi', 'dimasak', 'siap', 'selesai', 'batal'];
-
     if (!$orderId || !in_array($newStatus, $allowedStatus, true)) {
         jsonResponse(false, null, 'ID pesanan atau status tidak valid!', 400);
+    }
+
+    $stmtCheck = $pdo->prepare('SELECT 1 FROM `pesanan` WHERE `id` = ? LIMIT 1');
+    $stmtCheck->execute([$orderId]);
+    if (!$stmtCheck->fetchColumn()) {
+        jsonResponse(false, null, 'Pesanan tidak ditemukan.', 404);
     }
 
     $stmt = $pdo->prepare('UPDATE `pesanan` SET `status` = ? WHERE `id` = ?');

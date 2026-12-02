@@ -35,7 +35,7 @@ CREATE TABLE `produk` (
 -- Data default katalog menu
 INSERT INTO `produk` (`id`, `nama`, `tag`, `harga`, `kategori`, `deskripsi`, `warna_tile`, `art`, `bonus`, `stok_habis`) VALUES
 ('kimbab', 'Kimbab', 'Gaya Korea', 15000, 'satuan', 'Nasi gulung berbalut nori dengan isian sayur dan lauk. Dipotong rapi, enak buat camilan atau pengganti makan siang.', 'var(--tile-k)', 'kimbab', NULL, 0),
-('kebab', 'Kebab', 'Gaya Timur Tengah', 13000, 'satuan', 'Tortilla gulung berisi daging, sayur segar, dan saus. Mengenyangkan dan gampang dibawa ke mana saja.', 'var(--tile-b)', 'kebab', NULL, 0),
+('kebab', 'Kebab', 'Gaya Timur Tengah', 15000, 'satuan', 'Tortilla gulung berisi daging, sayur segar, dan saus. Mengenyangkan dan gampang dibawa ke mana saja.', 'var(--tile-b)', 'kebab', NULL, 0),
 ('sate', 'Sate Pusut', 'Khas Lombok', 10000, 'satuan', 'Adonan daging berbumbu dan kelapa parut yang dililit di tusuk lalu dipanggang. Gurih, harum bumbu.', 'var(--tile-s)', 'sate', NULL, 0),
 ('duo', 'Paket Hemat Duo', 'Kimbab + Kebab', 28000, 'paket', 'Satu kimbab dan satu kebab, plus bonus saus atau sambal tambahan.', 'var(--tile-p)', 'duo', 'Bonus saus', 0),
 ('komplit', 'Paket Hemat Komplit', 'Kimbab + Kebab + Sate Pusut', 38000, 'paket', 'Ketiga menu NomNom dalam satu paket, plus bonus saus atau sambal tambahan.', 'var(--tile-p)', 'komplit', 'Bonus saus', 0);
@@ -54,7 +54,9 @@ CREATE TABLE `pesanan` (
   `catatan` TEXT DEFAULT NULL,
   `status` VARCHAR(30) DEFAULT 'menunggu_bayar',
   `total_tagihan` INT NOT NULL,
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_pesanan_status_created` (`status`, `created_at`),
+  INDEX `idx_pesanan_telepon` (`telepon`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 4. TABEL DETAIL ITEM PESANAN
@@ -67,6 +69,8 @@ CREATE TABLE `detail_pesanan` (
   `harga_satuan` INT NOT NULL,
   `jumlah` INT NOT NULL,
   `subtotal` INT NOT NULL,
+  INDEX `idx_detail_pesanan_id` (`pesanan_id`),
+  INDEX `idx_detail_produk_id` (`produk_id`),
   CONSTRAINT `fk_pesanan` FOREIGN KEY (`pesanan_id`) REFERENCES `pesanan` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -84,4 +88,5 @@ INSERT INTO `pengaturan_toko` (`kunci`, `nilai`) VALUES
 ('po_close', 'Jumat, 20.00 WITA'),
 ('pickup', 'Sabtu, 10.00 - 15.00'),
 ('contact_phone', '081234567890'),
-('instagram', 'nomnom.mtr');
+('instagram', 'nomnom.mtr'),
+('bank_accounts', '[{"bank":"BCA","number":"0561928374","holder":"NomNom Official"},{"bank":"Mandiri","number":"1610009876543","holder":"NomNom Official"}]');

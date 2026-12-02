@@ -70,7 +70,7 @@
       <p>Pilih jumlahnya, lalu selesaikan transaksi di formulir bawah. Bisa campur varian menu dalam satu order.</p>
     </div>
     <div class="grid" id="menuGrid"></div>
-    <p class="note">Harga sudah termasuk kemasan higienis. Pilihan antar kurir tersedia saat checkout.</p>
+    <p class="note">Harga sudah termasuk kemasan higienis. Pengambilan pesanan dilakukan di outlet (layanan antar kurir sementara belum tersedia).</p>
   </section>
 
   <section id="paket">
@@ -143,25 +143,34 @@
                     <span class="pay-title">
                       <span>Transfer Bank Langsung</span>
                     </span>
-                    <small>Transfer ke Rekening BCA atau Mandiri Resmi NomNom</small>
+                    <small>Transfer ke rekening resmi NomNom yang tercantum pada struk</small>
+                  </span>
+                </label>
+                <label class="pay-item">
+                  <input type="radio" name="bayar" value="qris">
+                  <span class="pay-card">
+                    <span class="pay-title">
+                      <span>QRIS (Scan Kode QR)</span>
+                    </span>
+                    <small>Scan QRIS NomNom lewat GoPay, OVO, DANA, ShopeePay, atau Mobile Banking</small>
                   </span>
                 </label>
                 <label class="pay-item">
                   <input type="radio" name="bayar" value="tunai">
                   <span class="pay-card">
                     <span class="pay-title">
-                      <span>Bayar Tunai di Tempat (COD)</span>
+                      <span>Bayar Tunai di Tempat</span>
                     </span>
-                    <small>Bayar saat pesanan diambil di outlet atau tiba di alamatmu</small>
+                    <small>Bayar langsung saat pesanan diambil di outlet NomNom</small>
                   </span>
                 </label>
               </div>
             </div>
 
-            <!-- Box input pengirim untuk transfer -->
+            <!-- Box input pengirim untuk transfer / QRIS -->
             <div id="paymentProofBox" class="proof-box">
-              <label for="pengirimNama">Nama Pengirim Transfer (Opsional)</label>
-              <input id="pengirimNama" placeholder="Untuk membantu pencocokan pembayaran">
+              <label for="pengirimNama">Nama Pengirim / Pemilik Akun (Opsional)</label>
+              <input id="pengirimNama" placeholder="Untuk membantu pencocokan pembayaran transfer atau QRIS">
             </div>
 
             <div>
@@ -189,8 +198,8 @@
     </div>
     <ol class="steps">
       <li><b>Pilih menu</b><span>Tentukan varian kimbab, kebab, atau sate pusut favoritmu.</span></li>
-      <li><b>Isi data pengiriman</b><span>Tentukan jadwal dan metode: ambil sendiri atau diantar kurir.</span></li>
-      <li><b>Selesaikan pembayaran</b><span>Ikuti instruksi transfer bank atau bayar tunai saat pesanan diterima.</span></li>
+      <li><b>Isi data pengambilan</b><span>Tentukan jadwal pengambilan pesanan di outlet NomNom.</span></li>
+      <li><b>Selesaikan pembayaran</b><span>Ikuti instruksi transfer bank, scan QRIS, atau bayar tunai saat diambil.</span></li>
       <li><b>Terima pesanan</b><span>Struk invoice langsung terbit di web dan pesanan disiapkan dapur.</span></li>
     </ol>
   </section>
@@ -208,9 +217,9 @@
       <div>
         <div class="head" style="margin-bottom:.4rem"><span class="eyebrow">Pertanyaan umum</span></div>
         <details><summary>Apa itu pre-order (PO)?</summary><p>Pesanan dikumpulkan sampai batas waktu PO di web, lalu diproduksi segar dan dapat diambil/diantar sesuai jadwal.</p></details>
-        <details><summary>Bagaimana cara pembayarannya?</summary><p>Kamu bisa transfer ke rekening toko yang tercantum pada struk atau membayar tunai saat pesanan diterima. Pembayaran transfer akan diverifikasi oleh admin.</p></details>
+        <details><summary>Bagaimana cara pembayarannya?</summary><p>Kamu bisa transfer ke rekening toko atau scan QRIS yang tercantum pada struk, atau membayar tunai saat pesanan diambil. Pembayaran transfer/QRIS akan diverifikasi oleh admin.</p></details>
         <details><summary>Apakah ada struk atau bukti pemesanan?</summary><p>Ya, setelah klik tombol pesan, struk digital resmi akan langsung muncul di web dan bisa dicetak atau disimpan sebagai file PDF.</p></details>
-        <details><summary>Bisa pesan antar ke alamat?</summary><p>Bisa! Cukup pilih opsi 'Diantar Kurir' saat mengisi data pemesan di web dan masukkan alamat lengkapmu.</p></details>
+        <details><summary>Bisa pesan antar ke alamat?</summary><p>Untuk saat ini layanan antar kurir sementara dinonaktifkan sampai ongkos kirim ditetapkan. Semua pesanan dapat diambil langsung di outlet sesuai jadwal.</p></details>
         <details><summary>Bisa memesan dalam jumlah banyak?</summary><p>Bisa untuk acara kantor, syukuran, atau kumpul keluarga. Masukkan pesanan lebih awal agar kuota produksi dapur terpenuhi.</p></details>
       </div>
     </div>
@@ -288,10 +297,25 @@
   <div class="modal-card">
     <div class="modal-header">
       <button class="modal-close-x" type="button" id="btnCloseHistoryX" aria-label="Tutup">&times;</button>
-      <h2 id="historyTitle">Riwayat Pesanan Saya</h2>
-      <p class="modal-subtitle">Daftar transaksi yang pernah kamu lakukan di website NomNom.</p>
+      <h2 id="historyTitle">Pesanan Saya & Lacak Status</h2>
+      <p class="modal-subtitle">Cek status pesanan dengan ID & nomor HP, atau buka riwayat di browser ini.</p>
     </div>
-    
+
+    <form id="trackLookupForm" class="track-lookup-box">
+      <div class="two">
+        <div>
+          <label for="lookupOrderId">ID Pesanan</label>
+          <input id="lookupOrderId" required placeholder="Contoh: NOM-261202-...">
+        </div>
+        <div>
+          <label for="lookupOrderPhone">No. Telepon / HP</label>
+          <input id="lookupOrderPhone" type="tel" required placeholder="Nomor saat memesan">
+        </div>
+      </div>
+      <div id="lookupError" style="color:#dc2626;font-size:.84rem;font-weight:600" role="alert" hidden></div>
+      <button class="btn primary" type="submit" id="btnLookupOrder" style="width:100%;padding:.6rem">Cek Status Pesanan</button>
+    </form>
+
     <div class="history-list" id="historyListContent">
       <!-- Daftar riwayat diisi oleh JS -->
     </div>
@@ -377,6 +401,7 @@
           <button class="admin-filter-btn" data-filter="dimasak">Dapur / Masak (<span id="countCook">0</span>)</button>
           <button class="admin-filter-btn" data-filter="siap">Siap Diantar/Ambil (<span id="countReady">0</span>)</button>
           <button class="admin-filter-btn" data-filter="selesai">Selesai (<span id="countDone">0</span>)</button>
+          <button class="admin-filter-btn" data-filter="batal">Dibatalkan (<span id="countCancel">0</span>)</button>
         </div>
 
         <!-- Orders List Container -->
@@ -480,9 +505,28 @@
               <input id="cfgInstagram" placeholder="Contoh: nomnom.mtr">
             </div>
           </div>
-          <div style="border-top:1px dashed var(--line);padding-top:.8rem">
-            <label for="cfgNewPass">Ganti Password Admin (Opsional)</label>
-            <input id="cfgNewPass" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="Minimal 12 karakter; kosongkan jika tidak ingin mengganti">
+          <div style="border-top:1px dashed var(--line);padding-top:.8rem;display:grid;gap:.6rem">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">
+              <label style="margin:0">Rekening Transfer Bank</label>
+              <button type="button" class="btn-action-status" id="btnAddBankRow">+ Tambah Rekening</button>
+            </div>
+            <div id="cfgBankAccountsList" style="display:grid;gap:.55rem"></div>
+          </div>
+          <div style="border-top:1px dashed var(--line);padding-top:.8rem;display:grid;gap:.75rem">
+            <div>
+              <label for="cfgCurrentPass">Password Admin Saat Ini (Wajib jika mengganti password)</label>
+              <input id="cfgCurrentPass" type="password" autocomplete="current-password" placeholder="Masukkan password saat ini">
+            </div>
+            <div class="two">
+              <div>
+                <label for="cfgNewPass">Password Baru (Opsional)</label>
+                <input id="cfgNewPass" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="Minimal 12 karakter">
+              </div>
+              <div>
+                <label for="cfgNewPassConfirm">Konfirmasi Password Baru</label>
+                <input id="cfgNewPassConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="Ulangi password baru">
+              </div>
+            </div>
           </div>
           <div>
             <button class="btn primary" type="submit" style="width:100%">Simpan Pengaturan Toko</button>

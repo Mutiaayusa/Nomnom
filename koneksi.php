@@ -27,11 +27,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-// Konfigurasi Database (Sesuaikan jika dihosting)
-$db_host = 'localhost';
-$db_name = 'nomnom_db';
-$db_user = 'root';
-$db_pass = ''; // Default kosong di XAMPP / Laragon
+// Konfigurasi Database (Utamakan environment variable, fallback ke default XAMPP/Laragon)
+$db_host = getenv('NOMNOM_DB_HOST') ?: 'localhost';
+$db_name = getenv('NOMNOM_DB_NAME') ?: 'nomnom_db';
+$db_user = getenv('NOMNOM_DB_USER') ?: 'root';
+$db_pass = getenv('NOMNOM_DB_PASS');
+if ($db_pass === false) {
+    $db_pass = '';
+}
 
 try {
     $pdo = new PDO("mysql:host={$db_host};dbname={$db_name};charset=utf8mb4", $db_user, $db_pass, [
@@ -69,4 +72,36 @@ function getJsonInput() {
     $raw = file_get_contents('php://input');
     $input = json_decode($raw, true);
     return is_array($input) ? $input : [];
+}
+
+/**
+ * Ambil atau buat token CSRF untuk sesi saat ini
+ */
+function getCsrfToken() {
+    if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+/**
+ * Validasi header X-CSRF-Token untuk aksi sensitif
+ */
+function requireCsrfToken() {
+    $expected = $_SESSION['csrf_token'] ?? '';
+    $provided = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+
+    if (!is_string($expected) || $expected === '' || !is_string($provided) || !hash_equals($expected, $provided)) {
+        jsonResponse(false, null, 'Token keamanan sesi tidak valid. Muat ulang halaman dan coba lagi.', 403);
+    }
+}
+
+/**
+ * Pastikan request berasal dari admin terautentikasi dengan token CSRF valid
+ */
+function requireAdminAuth() {
+    if (empty($_SESSION['admin_logged'])) {
+        jsonResponse(false, null, 'Akses ditolak, silakan login admin.', 403);
+    }
+    requireCsrfToken();
 }
