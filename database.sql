@@ -4,9 +4,6 @@
 -- Nama Database: nomnom_db
 -- ========================================================
 
-CREATE DATABASE IF NOT EXISTS `nomnom_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `nomnom_db`;
-
 -- 1. TABEL ADMIN
 DROP TABLE IF EXISTS `admin`;
 CREATE TABLE `admin` (
@@ -89,4 +86,5 @@ INSERT INTO `pengaturan_toko` (`kunci`, `nilai`) VALUES
 ('pickup', 'Sabtu, 10.00 - 15.00'),
 ('contact_phone', '+62 815-4602-1604'),
 ('instagram', 'nomnom.yummee'),
-('outlet_address', 'Kota Mataram (konfirmasi titik ambil via WA toko)');
+('outlet_address', 'Kota Mataram (konfirmasi titik ambil via WA toko)'),
+('payment_method', 'QRIS');
