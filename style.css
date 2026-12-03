@@ -253,9 +253,6 @@ footer .logo{color:var(--ink)}
 
 .modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.3rem}
 @media(max-width:480px){.modal-actions{grid-template-columns:1fr}}
-.btn-whatsapp{width:100%;background:#16a34a;border-color:#16a34a;color:#ffffff}
-.btn-whatsapp:hover{filter:brightness(1.07)}
-.btn-whatsapp[hidden]{display:none!important}
 
 /* Riwayat Pesanan Modal */
 .history-list{display:flex;flex-direction:column;gap:.8rem;max-height:360px;overflow-y:auto;padding-right:.3rem}
@@ -332,13 +329,43 @@ footer .logo{color:var(--ink)}
 /* Notification Toast */
 .toast-notice{position:fixed;bottom:1.5rem;right:1.5rem;z-index:130;background:var(--ink);color:var(--bg);padding:.75rem 1.3rem;border-radius:12px;font:700 .9rem var(--font-body);box-shadow:0 8px 24px rgba(0,0,0,0.25);animation:popIn .2s}
 
-/* CSS Print: Format struk bersih saat diprint / diexport PDF */
+/* Kop struk: hanya tampil saat dicetak */
+.receipt-print-head{display:none}
+
+/* CSS Print: struk bersih saat dicetak / disimpan sebagai PDF */
+@page{margin:12mm}
 @media print{
-  body *{visibility:hidden}
-  .admin-topbar{display:none!important}
-  .modal-overlay{position:static;background:transparent;padding:0;display:block!important}
-  .modal-card, .modal-card *{visibility:visible}
-  .modal-card{position:absolute;left:0;top:0;width:100%;max-width:100%;box-shadow:none;border:none;padding:0;background:#ffffff!important;color:#000000!important}
-  .receipt{border:1px solid #ccc;background:#ffffff!important}
-  .modal-actions, .modal-badge-success, .btn-copy-sm, .track-bar, .btn-whatsapp, .modal-close-x{display:none!important}
+  /* paksa warna terang agar teks tidak putih-di-atas-putih saat mode gelap */
+  :root, :root[data-theme="dark"]{
+    --bg:#ffffff;--surface:#ffffff;--ink:#000000;--muted:#444444;--line:#bbbbbb;
+    --accent:#000000;--accent-ink:#ffffff;color-scheme:light}
+  html, body{background:#ffffff!important;color:#000000!important;height:auto!important;overflow:visible!important;padding:0!important;margin:0!important}
+  body::before{display:none!important}
+
+  /* sembunyikan seluruh halaman & semua modal selain struk */
+  body > *:not(#orderModal){display:none!important}
+  .float, .toast-notice, .admin-topbar{display:none!important}
+
+  /* tampilkan hanya modal struk, sebagai alur dokumen biasa */
+  #orderModal{display:block!important;position:static!important;inset:auto!important;background:#ffffff!important;
+    backdrop-filter:none!important;padding:0!important;overflow:visible!important}
+  #orderModal[hidden]{display:none!important}
+  #orderModal .modal-card{position:static!important;display:block!important;width:100%;max-width:100%;margin:0;padding:0;
+    border:none!important;border-radius:0;box-shadow:none!important;animation:none!important;background:#ffffff!important;color:#000000!important}
+  #orderModal .modal-header{display:none!important}
+
+  /* elemen interaktif tidak ikut dicetak */
+  .modal-actions, .modal-badge-success, .btn-copy-sm, .track-bar, .modal-close-x{display:none!important}
+
+  .receipt-print-head{display:block;text-align:center;margin-bottom:.8rem;padding-bottom:.6rem;border-bottom:2px solid #000}
+  .receipt-print-head b{display:block;font:800 1.5rem var(--font-display);letter-spacing:.02em}
+  .receipt-print-head span{font-size:.85rem;color:#444}
+
+  .receipt{display:flex!important;border:1px solid #888!important;border-radius:6px;background:#ffffff!important;color:#000!important;padding:1rem;font-size:11pt}
+  .receipt *{color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .receipt .receipt-item-qty, .receipt .receipt-row .label, .receipt small, .receipt .receipt-section-title{color:#444!important}
+  .receipt-badge{background:#ffffff!important;border:1px solid #000!important}
+  .receipt-paybox, .qris-box, .pay-detail-row{background:#ffffff!important;border-color:#888!important}
+  .qris-img{max-width:170px}
+  .receipt-top, .receipt-items, .receipt-item, .receipt-paybox, .receipt-section{break-inside:avoid;page-break-inside:avoid}
 }
