@@ -523,16 +523,6 @@ $("form").addEventListener("submit", async e => {
 
   openOrderModal({ resetOnClose: true });
 
-  const waUrl = buildWhatsAppOrderUrl(orderData);
-  if(waUrl){
-    const waWin = window.open(waUrl, "_blank", "noopener,noreferrer");
-    if(waWin){
-      showToast("Pesanan tersimpan! Mengarahkan ke WhatsApp Bisnis...");
-    } else {
-      showToast("Pesanan tersimpan! Klik 'Kirim Data Pesanan ke WhatsApp' untuk mengirim ke toko.");
-    }
-  }
-
   if(isAdminLoggedIn) renderAdminOrders();
 });
 
@@ -564,42 +554,6 @@ function formatPaymentLabel(bayar){
   if(bayar === "tunai") return "Bayar Tunai";
   if(bayar === "transfer") return "Transfer Bank (Riwayat Lama)";
   return bayar || "-";
-}
-
-function buildWhatsAppOrderUrl(order){
-  const o = normalizeOrder(order);
-  if(!o) return "";
-  const rawPhone = (CONFIG.contactPhone && CONFIG.contactPhone !== "081234567890")
-    ? CONFIG.contactPhone
-    : WHATSAPP_BUSINESS_NUMBER;
-  const waNumber = formatWhatsAppNumber(rawPhone);
-
-  const itemLines = o.items.map(it => `- ${it.name} (${it.qty}x) = ${rp(it.subtotal)}`);
-  if(o.ongkir > 0){
-    itemLines.push(`- Ongkos Kirim (Kurir) = ${rp(o.ongkir)}`);
-  }
-
-  const lines = [
-    `*PESANAN BARU - ${CONFIG.storeName || "NomNom"}*`,
-    `No. Pesanan: #${o.id}`,
-    `Waktu: ${o.dateTime || "-"}`,
-    "",
-    `Nama: ${o.nama}`,
-    `No. HP: ${o.telp}`,
-    `Pengiriman: ${o.cara}`,
-    ...(o.alamat ? [`Alamat Antar: ${o.alamat}`] : []),
-    `Jadwal: ${o.jadwal || "Sesuai jadwal PO"}`,
-    `Pembayaran: ${formatPaymentLabel(o.bayar)}`,
-    ...(o.bayar !== "tunai" && o.pengirimNama && o.pengirimNama !== "-" ? [`Nama Pengirim: ${o.pengirimNama}`] : []),
-    ...(o.cat && o.cat !== "-" ? [`Catatan: ${o.cat}`] : []),
-    "",
-    "*Rincian Pesanan:*",
-    ...itemLines,
-    "",
-    `*Total Tagihan: ${rp(o.total)}*`
-  ];
-
-  return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 async function renderReceipt(rawOrder, options = {}){
@@ -707,6 +661,10 @@ async function renderReceipt(rawOrder, options = {}){
     : "";
 
   $("receiptContent").innerHTML = `
+    <div class="receipt-print-head">
+      <b>${escapeHtml(CONFIG.storeName || "NomNom")}</b>
+      <span>Struk Pesanan &bull; ${escapeHtml(CONFIG.outletAddress || DEFAULT_CONFIG.outletAddress)}</span>
+    </div>
     <div class="receipt-top">
       <div>
         <div class="receipt-id">#${escapeHtml(o.id)}</div>
@@ -739,18 +697,6 @@ async function renderReceipt(rawOrder, options = {}){
 
     <div>${payDetailHtml}</div>
   `;
-
-  const waBtn = $("btnSendWhatsApp");
-  if(waBtn){
-    const waUrl = buildWhatsAppOrderUrl(o);
-    if(waUrl && !options.hideWhatsApp){
-      waBtn.href = waUrl;
-      waBtn.hidden = false;
-    } else {
-      waBtn.href = "#";
-      waBtn.hidden = true;
-    }
-  }
 
   return statusRefreshed;
 }
@@ -864,7 +810,17 @@ $("orderModal").addEventListener("click", e => {
   if(e.target === $("orderModal")) closeOrderModal();
 });
 
-$("btnPrintReceipt").addEventListener("click", () => window.print());
+$("btnPrintReceipt").addEventListener("click", () => {
+  if(!$("receiptContent").children.length){
+    showToast("Struk belum siap dicetak. Coba buka ulang struk pesanan.");
+    return;
+  }
+  const oldTitle = document.title;
+  if(currentReceiptOrderId) document.title = `Struk-${currentReceiptOrderId}`;
+  const restore = () => { document.title = oldTitle; window.removeEventListener("afterprint", restore); };
+  window.addEventListener("afterprint", restore);
+  window.print();
+});
 
 $("btnViewLastOrder").addEventListener("click", async () => {
   try {
@@ -1402,14 +1358,14 @@ async function adminSetStatus(orderId, newStatus){
     saveAllOrdersLocal();
     renderAdminOrders();
     showToast(`Status pesanan #${orderId} diubah menjadi: ${formatStatusLabel(newStatus, o.cara)}`);
-    if(currentReceiptOrderId === orderId) renderReceipt(o, { skipFetch: true, hideWhatsApp: true });
+    if(currentReceiptOrderId === orderId) renderReceipt(o, { skipFetch: true });
   }
 }
 
 function adminViewReceipt(orderId){
   const o = ALL_ORDERS.find(it => it.id === orderId);
   if(o){
-    renderReceipt(o, { skipFetch: true, hideWhatsApp: true });
+    renderReceipt(o, { skipFetch: true });
     openOrderModal({ resetOnClose: false });
   }
 }
