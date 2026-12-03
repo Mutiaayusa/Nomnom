@@ -82,8 +82,12 @@ CREATE TABLE `pengaturan_toko` (
 INSERT INTO `pengaturan_toko` (`kunci`, `nilai`) VALUES
 ('store_name', 'NomNom'),
 ('po_open', '1'),
+('po_open_schedule', ''),
 ('po_close', 'Jumat, 20.00 WITA'),
 ('pickup', 'Sabtu, 10.00 - 15.00'),
+('po_open_date', ''),
+('po_close_date', ''),
+('pickup_date', ''),
 ('contact_phone', '+62 815-4602-1604'),
 ('instagram', 'nomnom.yummee'),
 ('outlet_address', 'Kota Mataram (konfirmasi titik ambil via WA toko)'),

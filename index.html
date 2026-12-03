@@ -56,6 +56,7 @@
     <aside class="po" aria-label="Info pre-order">
       <span class="pill"><i></i><span id="poStatus">PO sedang dibuka</span></span>
       <h2>Info PO minggu ini</h2>
+      <div class="row" id="poOpenRow" hidden><span>PO dibuka</span><b id="poOpenInfo"></b></div>
       <div class="row"><span>PO ditutup</span><b id="poClose">Jumat, 20.00 WITA</b></div>
       <div class="row"><span>Ambil / Antar</span><b id="poPick">Sabtu, 10.00 - 15.00</b></div>
       <div class="row"><span>Wilayah</span><b>Mataram dan sekitarnya</b></div>
@@ -133,8 +134,8 @@
             <div>
               <label for="slotJam">Jadwal Ambil / Antar (Batch PO) <span class="req">*</span></label>
               <div class="po-schedule-note">
-                <span>Jadwal PO aktif:</span>
-                <b id="checkoutPoPick">Sabtu, 10.00 - 15.00</b>
+                <span>Jadwal Pengambilan:</span>
+                <b id="checkoutPoPick">Sabtu, 10.00 - 15.00 WITA</b>
               </div>
               <select id="slotJam" required>
                 <option value="">-- Pilih slot jam ambil / antar --</option>
@@ -347,7 +348,6 @@
   </div>
 </div>
 
-
 <!-- ========================================================
      MODAL LOGIN ADMIN
      ======================================================== -->
@@ -534,14 +534,35 @@
               <span id="cfgPoOpenLabel" style="font-weight:700">Buka</span>
             </label>
           </div>
+          <!-- Jadwal (hari & jam) di kiri, tanggalnya di kanan: Buka PO, Tutup PO, Pengambilan -->
+          <div class="two">
+            <div>
+              <label for="cfgPoOpenSchedule">Jadwal Buka PO</label>
+              <input id="cfgPoOpenSchedule" placeholder="Contoh: Senin, 08.00 WITA">
+            </div>
+            <div>
+              <label for="cfgPoOpenDate">Tanggal Buka PO</label>
+              <input id="cfgPoOpenDate" type="date">
+            </div>
+          </div>
           <div class="two">
             <div>
               <label for="cfgPoClose">Jadwal Tutup PO</label>
               <input id="cfgPoClose" placeholder="Contoh: Jumat, 20.00 WITA">
             </div>
             <div>
+              <label for="cfgPoCloseDate">Tanggal Tutup PO</label>
+              <input id="cfgPoCloseDate" type="date">
+            </div>
+          </div>
+          <div class="two">
+            <div>
               <label for="cfgPickup">Jadwal Pengambilan / Kirim</label>
               <input id="cfgPickup" placeholder="Contoh: Sabtu, 10.00 - 15.00">
+            </div>
+            <div>
+              <label for="cfgPickupDate">Tanggal Pengambilan / Kirim</label>
+              <input id="cfgPickupDate" type="date">
             </div>
           </div>
           <div class="two">

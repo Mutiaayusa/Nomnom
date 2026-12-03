@@ -19,6 +19,10 @@ const DEFAULT_CONFIG = {
   instagram: "nomnom.yummee",
   poClose: "Jumat, 20.00 WITA",
   pickup: "Sabtu, 10.00 - 15.00",
+  poOpenSchedule: "", // teks hari & jam buka PO, mis. "Senin, 08.00 WITA" (opsional)
+  poOpenDate: "",    // format YYYY-MM-DD (opsional, diatur admin)
+  poCloseDate: "",   // format YYYY-MM-DD (opsional, diatur admin)
+  pickupDate: "",    // format YYYY-MM-DD (opsional, diatur admin)
   poOpen: true,
   contactPhone: "+62 815-4602-1604",
   outletAddress: "Kota Mataram (konfirmasi titik ambil via WA toko)"
@@ -191,11 +195,43 @@ async function syncSettingsFromDB(){
   } catch(err){}
 }
 
+// "2026-12-05" -> "5 Desember 2026" (tanpa Date() agar tidak bergeser zona waktu)
+const BULAN_ID = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+function formatTanggalID(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if(!m) return "";
+  const bulan = BULAN_ID[Number(m[2]) - 1];
+  return bulan ? `${Number(m[3])} ${bulan} ${m[1]}` : "";
+}
+
+// Isi baris info PO: teks jadwal + (opsional) tanggal di baris bawahnya
+function setPoRow(id, text, isoDate){
+  const el = $(id);
+  if(!el) return;
+  const tgl = formatTanggalID(isoDate);
+  // Jika teks jadwal kosong tapi tanggal ada, tampilkan tanggalnya saja (tanpa "-")
+  el.textContent = text || (tgl ? "" : "-");
+  if(tgl){
+    const span = document.createElement("span");
+    span.className = "po-date";
+    span.textContent = tgl;
+    el.appendChild(span);
+  }
+}
+
 function applyConfigToUI(){
   $("poStatus").textContent = CONFIG.poOpen ? "PO sedang dibuka" : "PO sedang ditutup";
-  $("poClose").textContent = CONFIG.poClose || "-";
-  $("poPick").textContent = CONFIG.pickup || "-";
-  if($("checkoutPoPick")) $("checkoutPoPick").textContent = CONFIG.pickup || "Sesuai jadwal PO";
+  // Baris "PO dibuka" hanya tampil jika admin mengisi tanggalnya
+  // Baris "PO dibuka" (format sama dengan "PO ditutup") hanya tampil jika jadwal/tanggalnya diisi admin
+  if($("poOpenRow")){
+    const adaBuka = !!(CONFIG.poOpenSchedule || formatTanggalID(CONFIG.poOpenDate));
+    $("poOpenRow").hidden = !adaBuka;
+    setPoRow("poOpenInfo", CONFIG.poOpenSchedule, CONFIG.poOpenDate);
+  }
+  setPoRow("poClose", CONFIG.poClose, CONFIG.poCloseDate);
+  setPoRow("poPick", CONFIG.pickup, CONFIG.pickupDate);
+  // Jadwal pengambilan di form pemesanan: teks jadwal + tanggal (jika diatur admin)
+  setPoRow("checkoutPoPick", CONFIG.pickup || "Sesuai jadwal PO", CONFIG.pickupDate);
   const outletText = CONFIG.outletAddress || DEFAULT_CONFIG.outletAddress;
   if($("poOutlet")) $("poOutlet").textContent = outletText;
   if($("checkoutOutletAddress")) $("checkoutOutletAddress").textContent = outletText;
@@ -1606,6 +1642,10 @@ function loadStoreSettingsIntoForm(){
   $("cfgPoOpenLabel").textContent = CONFIG.poOpen ? "Buka (Pelanggan bisa memesan)" : "Tutup (Pemesanan dinonaktifkan)";
   $("cfgPoClose").value = CONFIG.poClose || "";
   $("cfgPickup").value = CONFIG.pickup || "";
+  $("cfgPoOpenSchedule").value = CONFIG.poOpenSchedule || "";
+  $("cfgPoOpenDate").value = CONFIG.poOpenDate || "";
+  $("cfgPoCloseDate").value = CONFIG.poCloseDate || "";
+  $("cfgPickupDate").value = CONFIG.pickupDate || "";
   $("cfgPhone").value = CONFIG.contactPhone || "";
   $("cfgInstagram").value = CONFIG.instagram || "";
   if($("cfgOutletAddress")) $("cfgOutletAddress").value = CONFIG.outletAddress || "";
@@ -1625,6 +1665,10 @@ $("storeSettingsForm").addEventListener("submit", async e => {
     poOpen: $("cfgPoOpen").checked,
     poClose: $("cfgPoClose").value.trim(),
     pickup: $("cfgPickup").value.trim(),
+    poOpenSchedule: $("cfgPoOpenSchedule").value.trim(),
+    poOpenDate: $("cfgPoOpenDate").value,
+    poCloseDate: $("cfgPoCloseDate").value,
+    pickupDate: $("cfgPickupDate").value,
     contactPhone: $("cfgPhone").value.trim(),
     instagram: $("cfgInstagram").value.trim().replace(/^@/, ""),
     outletAddress: $("cfgOutletAddress") ? $("cfgOutletAddress").value.trim() : (CONFIG.outletAddress || "")
