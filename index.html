@@ -15,9 +15,9 @@
 <!-- Topbar Mode Admin (Muncul saat admin login) -->
 <div id="adminBanner" class="admin-topbar" hidden>
   <div class="wrap admin-topbar-inner">
-    <span><strong>🛡️ Mode Admin Aktif</strong> &bull; Kelola Pesanan & Katalog</span>
+    <span><strong>🛡️ Mode Admin Aktif</strong><span class="admin-topbar-sub"> &bull; Kelola Pesanan & Katalog</span></span>
     <div style="display:flex;gap:.5rem">
-      <button class="btn-admin-pill" type="button" id="btnOpenDashboard">Buka Dashboard Admin</button>
+      <button class="btn-admin-pill" type="button" id="btnOpenDashboard"><span class="admin-pill-long">Buka </span>Dashboard<span class="admin-pill-long"> Admin</span></button>
       <button class="btn-admin-pill outline" type="button" id="btnAdminLogout">Keluar</button>
     </div>
   </div>
@@ -257,6 +257,9 @@
      ======================================================== -->
 <div class="modal-overlay" id="orderModal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal-card">
+    <!-- Header khusus cetak (tidak tampil di layar) -->
+    <div class="print-header">NomNom &mdash; Struk Pesanan</div>
+
     <div class="modal-header">
       <button class="modal-close-x" type="button" id="btnCloseOrderModalX" aria-label="Tutup">&times;</button>
       <div class="modal-badge-success">✓</div>
@@ -293,6 +296,10 @@
     <div class="receipt" id="receiptContent">
       <!-- Struk dirender secara dinamis oleh JavaScript -->
     </div>
+
+    <a class="btn btn-whatsapp" id="btnSendWhatsApp" href="#" target="_blank" rel="noopener noreferrer" hidden>
+      Kirim Data Pesanan ke WhatsApp
+    </a>
 
     <div class="modal-actions">
       <button class="btn" type="button" id="btnPrintReceipt">

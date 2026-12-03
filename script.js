@@ -523,11 +523,29 @@ $("form").addEventListener("submit", async e => {
 
   openOrderModal({ resetOnClose: true });
 
+  const waUrl = buildWhatsAppOrderUrl(orderData);
+  if(waUrl){
+    // Tanpa "noopener" di fitur window.open agar hasilnya bisa dideteksi
+    // (dengan "noopener" browser selalu mengembalikan null). Opener diputus manual.
+    const waWin = window.open(waUrl, "_blank");
+    if(waWin){
+      try { waWin.opener = null; } catch(e){}
+      showToast("Pesanan tersimpan! Mengarahkan ke WhatsApp Bisnis...");
+    } else {
+      // Cadangan: WhatsApp gagal terbuka otomatis (diblokir pop-up), tampilkan tombol manual.
+      showWhatsAppButton(orderData);
+      showToast("Pesanan tersimpan! Klik 'Kirim Data Pesanan ke WhatsApp' untuk mengirim ke toko.");
+    }
+  }
+
   if(isAdminLoggedIn) renderAdminOrders();
 });
 
 // ====== 6. RENDER STRUK DIGITAL & TRACKING PELANGGAN ======
 let currentReceiptOrderId = null;
+// Tombol "Kirim Data Pesanan ke WhatsApp" hanya untuk struk pesanan yang BARU dibuat
+// (setelah submit form Data Pemesan & Pembayaran), bukan untuk riwayat/Pesanan Saya.
+let currentReceiptShowWhatsApp = false;
 
 function formatStatusLabel(status, cara = ""){
   const labels = {
@@ -556,10 +574,57 @@ function formatPaymentLabel(bayar){
   return bayar || "-";
 }
 
+function buildWhatsAppOrderUrl(order){
+  const o = normalizeOrder(order);
+  if(!o) return "";
+  const rawPhone = (CONFIG.contactPhone && CONFIG.contactPhone !== "081234567890")
+    ? CONFIG.contactPhone
+    : WHATSAPP_BUSINESS_NUMBER;
+  const waNumber = formatWhatsAppNumber(rawPhone);
+
+  const itemLines = o.items.map(it => `- ${it.name} (${it.qty}x) = ${rp(it.subtotal)}`);
+  if(o.ongkir > 0){
+    itemLines.push(`- Ongkos Kirim (Kurir) = ${rp(o.ongkir)}`);
+  }
+
+  const lines = [
+    `*PESANAN BARU - ${CONFIG.storeName || "NomNom"}*`,
+    `No. Pesanan: #${o.id}`,
+    `Waktu: ${o.dateTime || "-"}`,
+    "",
+    `Nama: ${o.nama}`,
+    `No. HP: ${o.telp}`,
+    `Pengiriman: ${o.cara}`,
+    ...(o.alamat ? [`Alamat Antar: ${o.alamat}`] : []),
+    `Jadwal: ${o.jadwal || "Sesuai jadwal PO"}`,
+    `Pembayaran: ${formatPaymentLabel(o.bayar)}`,
+    ...(o.bayar !== "tunai" && o.pengirimNama && o.pengirimNama !== "-" ? [`Nama Pengirim: ${o.pengirimNama}`] : []),
+    ...(o.cat && o.cat !== "-" ? [`Catatan: ${o.cat}`] : []),
+    "",
+    "*Rincian Pesanan:*",
+    ...itemLines,
+    "",
+    `*Total Tagihan: ${rp(o.total)}*`
+  ];
+
+  return `https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+// Menampilkan tombol WhatsApp manual (hanya dipakai bila pembukaan otomatis gagal)
+function showWhatsAppButton(order){
+  const waBtn = $("btnSendWhatsApp");
+  const waUrl = buildWhatsAppOrderUrl(order);
+  if(!waBtn || !waUrl) return;
+  currentReceiptShowWhatsApp = true;
+  waBtn.href = waUrl;
+  waBtn.hidden = false;
+}
+
 async function renderReceipt(rawOrder, options = {}){
   let o = normalizeOrder(rawOrder);
   if(!o) return false;
   currentReceiptOrderId = o.id;
+  currentReceiptShowWhatsApp = options.showWhatsApp === true;
 
   let statusRefreshed = false;
   if(!options.skipFetch && o.id && o.telp){
@@ -661,10 +726,6 @@ async function renderReceipt(rawOrder, options = {}){
     : "";
 
   $("receiptContent").innerHTML = `
-    <div class="receipt-print-head">
-      <b>${escapeHtml(CONFIG.storeName || "NomNom")}</b>
-      <span>Struk Pesanan &bull; ${escapeHtml(CONFIG.outletAddress || DEFAULT_CONFIG.outletAddress)}</span>
-    </div>
     <div class="receipt-top">
       <div>
         <div class="receipt-id">#${escapeHtml(o.id)}</div>
@@ -697,6 +758,18 @@ async function renderReceipt(rawOrder, options = {}){
 
     <div>${payDetailHtml}</div>
   `;
+
+  const waBtn = $("btnSendWhatsApp");
+  if(waBtn){
+    const waUrl = buildWhatsAppOrderUrl(o);
+    if(waUrl && currentReceiptShowWhatsApp){
+      waBtn.href = waUrl;
+      waBtn.hidden = false;
+    } else {
+      waBtn.href = "#";
+      waBtn.hidden = true;
+    }
+  }
 
   return statusRefreshed;
 }
@@ -759,7 +832,7 @@ $("btnRefreshTracking").addEventListener("click", async () => {
     showToast("Data pesanan tidak ditemukan untuk diperbarui.");
     return;
   }
-  const refreshed = await renderReceipt(o);
+  const refreshed = await renderReceipt(o, { showWhatsApp: currentReceiptShowWhatsApp });
   showToast(refreshed ? "Status pesanan diperbarui." : "Status belum dapat diperbarui. Coba lagi.");
 });
 
@@ -810,17 +883,7 @@ $("orderModal").addEventListener("click", e => {
   if(e.target === $("orderModal")) closeOrderModal();
 });
 
-$("btnPrintReceipt").addEventListener("click", () => {
-  if(!$("receiptContent").children.length){
-    showToast("Struk belum siap dicetak. Coba buka ulang struk pesanan.");
-    return;
-  }
-  const oldTitle = document.title;
-  if(currentReceiptOrderId) document.title = `Struk-${currentReceiptOrderId}`;
-  const restore = () => { document.title = oldTitle; window.removeEventListener("afterprint", restore); };
-  window.addEventListener("afterprint", restore);
-  window.print();
-});
+$("btnPrintReceipt").addEventListener("click", () => window.print());
 
 $("btnViewLastOrder").addEventListener("click", async () => {
   try {
@@ -941,7 +1004,19 @@ $("historyModal").addEventListener("click", e => {
 function updateAdminUI(){
   const banner = $("adminBanner");
   banner.hidden = !isAdminLoggedIn;
+  syncAdminBarHeight();
 }
+
+// Header utama menempel tepat di bawah bar admin: tinggi bar dibaca & dipasang ke CSS var
+function syncAdminBarHeight(){
+  const banner = $("adminBanner");
+  const h = (banner && !banner.hidden) ? banner.offsetHeight : 0;
+  document.documentElement.style.setProperty("--admin-bar-h", h + "px");
+}
+if(window.ResizeObserver){
+  new ResizeObserver(syncAdminBarHeight).observe($("adminBanner"));
+}
+window.addEventListener("resize", syncAdminBarHeight);
 
 function updateAdminLoginMode(){
   const setupMode = adminSetupRequired;
