@@ -5,6 +5,7 @@ on:
     branches:
       - main  
 
+
 jobs:
   web-deploy:
     name: 🎉 Deploy
